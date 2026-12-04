@@ -21,6 +21,55 @@ const SHARED_OTA_SERVER_URL =
 
 export const BUNDLED_APP_VERSION = '3.21.10';
 
+const RELEASE_HISTORY = [
+  {
+    version: '3.21.10',
+    date: '04.12.2026',
+    build: '3295 (041226-1145)',
+    title: 'Strzałki przewijania kontenerów i szybkie tłumaczenia słów',
+    changes: [
+      'Dodano automatyczne strzałki przewijania (ScrollablePillsBar) dla wszystkich poziomych pasków kategorii i fiszek (pojawiają się, gdy elementy nie mieszczą się na wyświetlaczu).',
+      'W rozmowie z AI Buddy naciśnięcie dowolnego słowa wyświetla teraz natychmiastowe polskie tłumaczenie (np. "you" → ty).',
+      'Przeprowadzono pełny audyt i korektę słownictwa oraz tłumaczeń w bazie zwrotów.',
+      'Wdrożono automatyczny backup poprzedniego wydania przed każdą wysyłką na GitHub (/backups/releases/ i tagi Git).'
+    ]
+  },
+  {
+    version: '3.21.9',
+    date: '04.12.2026',
+    build: '3290 (041226-1105)',
+    title: 'Wersja testowa OTA',
+    changes: [
+      'Wydanie testowe w celu weryfikacji poprawności ścieżek manifestu OTA oraz automatycznego ściągania aktualizacji na urządzeniach mobilnych.'
+    ]
+  },
+  {
+    version: '3.21.8',
+    date: '04.12.2026',
+    build: '3280 (041226-0924)',
+    title: 'Rozdzielenie sprawdzania od instalacji i dwujęzyczny lektor',
+    changes: [
+      'Zmieniono działanie ikony odświeżania: teraz wyłącznie sprawdza dostępność nowej wersji na GitHubie (bez automatycznej instalacji).',
+      'Instalacja nowej wersji wymaga jawnego naciśnięcia zielonego przycisku "Aktualizuj i zrestartuj".',
+      'Zmieniono nazwę instalatora APK na FluentBuddy-Android.apk i usunięto oznaczenie Samsung S22 z interfejsu.',
+      'Wdrożono automatyczny dwujęzyczny lektor PL/EN (styl PraktikaAI) przełączający głosy między polskimi objaśnieniami a angielską konwersacją.',
+      'Dodano szczegółowy opis mechaniki Pamięci Buddy, Zainteresowań i Wyłapanych Słówek (fluent-buddy-memory-v1).'
+    ]
+  },
+  {
+    version: '3.21.7 i starsze',
+    date: 'Grudzień 2026',
+    build: '3200+',
+    title: 'Fundamenty AI Buddy, Groq LPU i 6 Filarów Nauki',
+    changes: [
+      'Zintegrowano silnik hybrydowy Groq LPU Voice Turbo (Whisper large-v3-turbo + Llama 3.3 70B) z Google Gemini.',
+      'Wdrożono 6 Filarów Szybkiego Przyswajania Mowy przy Minimalnym Wysiłku (Audio Coach, Klocki Lego, Pętla 5-25-120, Pre-Chat Priming, Espresso 90s, Kotwice Pamięciowe).',
+      'Dodano Symulator Egzaminu Ustnego na Czas (IELTS / FCE / Job Interview STAR) oraz Radar Słownictwa CEFR (A1–B2+) z arkuszem IELTS Band 4.0–9.0.',
+      'Stworzono Studio Wyglądu i PWA z pełną obsługą trybów offline i instalacji APK.'
+    ]
+  }
+];
+
 const STORAGE_OTA_SNAPSHOT_KEY = 'fluent_buddy_ota_files_snapshot_v1';
 const STORAGE_OTA_COMMIT_KEY = 'fluent_buddy_ota_commit_v1';
 const STORAGE_GITHUB_CFG_KEY = 'fluent_buddy_github_update_cfg_v1';
@@ -139,6 +188,7 @@ export const AppUpdateCard: React.FC = () => {
   const [isUpdateAvailable, setIsUpdateAvailable] = useState<boolean>(false);
   const [pendingUpdateFilesCount, setPendingUpdateFilesCount] = useState<number>(0);
   const [isCheckingVersion, setIsCheckingVersion] = useState<boolean>(false);
+  const [showReleaseNotes, setShowReleaseNotes] = useState<boolean>(false);
 
   const [githubRepo, setGithubRepo] = useState<string>(() => {
     try {
@@ -1265,6 +1315,16 @@ export const AppUpdateCard: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setShowReleaseNotes(prev => !prev)}
+            className="px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <FileCode className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>{isEn ? 'Release Notes' : '📋 Lista Zmian'}</span>
+            {showReleaseNotes ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowGitHubConfig(prev => !prev)}
             className={`px-3 py-2.5 rounded-2xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
               isGitHubOutdated
@@ -1282,6 +1342,52 @@ export const AppUpdateCard: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Expandable Release Notes / Changelog Panel */}
+      {showReleaseNotes && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-4">
+          <div className="flex items-center justify-between">
+            <h4 className="text-xs sm:text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+              <FileCode className="w-4 h-4 text-indigo-600" />
+              <span>{isEn ? 'Application Release Notes & Version History' : '📋 Obszerny Release Notes — Historia Wersji i Lista Zmian'}</span>
+            </h4>
+            <span className="text-[10px] font-mono px-2 py-0.5 rounded-md bg-indigo-100 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+              Aktualna wersja: v{BUNDLED_APP_VERSION}
+            </span>
+          </div>
+
+          <div className="space-y-3.5 max-h-[420px] overflow-y-auto pr-1">
+            {RELEASE_HISTORY.map(rel => (
+              <div
+                key={rel.version}
+                className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-indigo-600 text-white font-mono">
+                      v{rel.version}
+                    </span>
+                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200">
+                      {rel.title}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                    {rel.date} · Build {rel.build}
+                  </span>
+                </div>
+
+                <ul className="space-y-1 pl-4 list-disc text-xs text-slate-600 dark:text-slate-300">
+                  {rel.changes.map((change, cIdx) => (
+                    <li key={cIdx} className="leading-relaxed">
+                      {change}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Warning banner when GitHub repo has an older version than the current release (explains why mobile phone doesn't see the new version yet!) */}
       {!isStandaloneAndroidApk() && isGitHubOutdated && (
