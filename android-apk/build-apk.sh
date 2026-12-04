@@ -33,67 +33,33 @@ mkdir -p backups/releases
 PREV_VER=$(node -e '
 try {
   const m = JSON.parse(require("fs").readFileSync("public/ota-manifest.json", "utf8"));
-  process.stdout.write(String(m.version || "3.21.8").replace(/^v/i, ""));
+  process.stdout.write(String(m.version || "previous").replace(/^v/i, ""));
 } catch {
   process.stdout.write("previous");
+}
+')
+TARGET_VER=$(node -e '
+try {
+  const raw = require("fs").readFileSync("src/version.ts", "utf8");
+  const m = raw.match(/APP_VERSION\s*=\s*["'\'']([^"'\'']+)["'\'']/);
+  process.stdout.write(m ? m[1] : "latest");
+} catch {
+  process.stdout.write("latest");
 }
 ')
 STAMP=$(date -u +"%Y-%m-%d_%H-%M-%S")
 if [ -f "public/ota-manifest.json" ]; then
   cp -f "public/ota-manifest.json" "backups/releases/ota-manifest-v${PREV_VER}-backup-${STAMP}.json"
 fi
-tar -czf "backups/releases/release_backup_v${PREV_VER}_before_v3.21.8_${STAMP}.tar.gz" \
+tar -czf "backups/releases/release_backup_v${PREV_VER}_before_v${TARGET_VER}_${STAMP}.tar.gz" \
   src server server.ts package.json index.html CLAUDE.md PROJECT_IDENTITY.md public/ota-manifest.json 2>/dev/null || true
-echo "   -> Saved previous release backup: backups/releases/release_backup_v${PREV_VER}_before_v3.21.8_${STAMP}.tar.gz"
+echo "   -> Saved previous release backup: backups/releases/release_backup_v${PREV_VER}_before_v${TARGET_VER}_${STAMP}.tar.gz"
 
-echo "1/6 Building Vite production bundle..."
+echo "1/6 Building Vite production bundle & syncing all version manifests from src/version.ts..."
 npm run build
 
-echo "2/6 Generating SHA-256 ota-manifest.json..."
-node -e '
-const fs = require("fs");
-const path = require("path");
-const crypto = require("crypto");
-const distDir = path.resolve("dist");
-const pubDir = path.resolve("public");
-function walk(dir, base, out = []) {
-  if (!fs.existsSync(dir)) return out;
-  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, e.name);
-    const rel = path.relative(base, full).replace(/\\/g, "/");
-    if (e.isDirectory()) walk(full, base, out);
-    else if (e.isFile() && !rel.endsWith(".apk") && rel !== "ota-manifest.json") {
-      const buf = fs.readFileSync(full);
-      out.push({
-        path: rel,
-        sha256: crypto.createHash("sha256").update(buf).digest("hex"),
-        size: buf.length
-      });
-    }
-  }
-  return out;
-}
-const now = new Date();
-const dd = String(now.getDate()).padStart(2, '0');
-const mm = String(now.getMonth() + 1).padStart(2, '0');
-const yy = String(now.getFullYear()).slice(-2);
-const hh = String(now.getHours()).padStart(2, '0');
-const min = String(now.getMinutes()).padStart(2, '0');
-const buildLabel = `${dd}${mm}${yy}-${hh}${min}`;
-
-const manifest = {
-  version: "3.21.11",
-  buildNumber: 3300,
-  buildLabel,
-  builtAt: now.toISOString(),
-  commitHash: `v3.21.11-${buildLabel}`,
-  githubRepo: "mateosai777/Fluent-Buddy",
-  githubBranch: "main",
-  files: walk(distDir, distDir)
-};
-fs.writeFileSync(path.join(distDir, "ota-manifest.json"), JSON.stringify(manifest, null, 2));
-fs.writeFileSync(path.join(pubDir, "ota-manifest.json"), JSON.stringify(manifest, null, 2));
-'
+echo "2/6 Verifying SHA-256 ota-manifest.json..."
+node scripts/sync-version-and-manifest.mjs --post
 
 rm -rf "$WORK"
 mkdir -p "$WORK/res/values" "$WORK/res/xml" "$WORK/assets/www" "$WORK/gen" "$WORK/classes" "$WORK/dex"

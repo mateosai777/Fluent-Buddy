@@ -49,7 +49,8 @@ import {
 import { StrictnessThresholdsEditor } from '../components/StrictnessThresholdsEditor';
 import { AppearanceSettingsCard } from '../components/AppearanceSettingsCard';
 import { AndroidS22InstallCard } from '../components/AndroidS22InstallCard';
-import { AppUpdateCard } from '../components/AppUpdateCard';
+import { AppUpdateCard, getEffectiveInstalledVersion } from '../components/AppUpdateCard';
+import { APP_BUILD_LABEL } from '../version';
 
 interface SettingsViewProps {
   preferences: UserPreferences;
@@ -506,14 +507,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{t('settings.title')}</h2>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono">
-            v3.21.8
+            v{getEffectiveInstalledVersion()}
           </span>
         </div>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {t('settings.subtitle')}
         </p>
         <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-          {lang === 'en' ? 'Current app version: v3.21.8 (build 041226-0924)' : 'Aktualna wersja aplikacji: v3.21.8 (build 041226-0924)'}
+          {lang === 'en'
+            ? `Current app version: v${getEffectiveInstalledVersion()} (build ${APP_BUILD_LABEL})`
+            : `Aktualna wersja aplikacji: v${getEffectiveInstalledVersion()} (build ${APP_BUILD_LABEL})`}
         </p>
       </div>
 

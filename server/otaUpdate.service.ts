@@ -4,12 +4,74 @@ import crypto from 'crypto';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 
+import { APP_VERSION, APP_BUILD_NUMBER, APP_BUILD_LABEL } from '../src/version';
+
 const execFileAsync = promisify(execFile);
 
-export const APP_RELEASE_VERSION = '3.21.11';
-export const APP_RELEASE_BUILD_LABEL = '041226-1230';
-export const APP_RELEASE_BUILD = 3300;
+export const APP_RELEASE_VERSION = APP_VERSION;
+export const APP_RELEASE_BUILD_LABEL = APP_BUILD_LABEL;
+export const APP_RELEASE_BUILD = APP_BUILD_NUMBER;
 const GIT_DIR_PATH = '/tmp/fluent-buddy-git';
+
+export function compareSemVerStrings(v1: string, v2: string): number {
+  const c1 = String(v1 || '').trim().replace(/^[vV]/, '').split(/[\s(-]/)[0];
+  const c2 = String(v2 || '').trim().replace(/^[vV]/, '').split(/[\s(-]/)[0];
+  const p1 = c1.split('.').map(n => parseInt(n, 10) || 0);
+  const p2 = c2.split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(p1.length, p2.length); i++) {
+    const n1 = p1[i] || 0;
+    const n2 = p2[i] || 0;
+    if (n1 > n2) return 1;
+    if (n1 < n2) return -1;
+  }
+  return 0;
+}
+
+/**
+ * Dynamically reads the latest version from disk (src/version.ts & public/ota-manifest.json)
+ * so long-running server processes always reflect OTA/Git updates immediately without stale RAM constants.
+ */
+export function readCurrentVersionFromDisk(rootDir: string): {
+  version: string;
+  buildNumber: number;
+  buildLabel: string;
+} {
+  let version = APP_VERSION;
+  let buildNumber = APP_BUILD_NUMBER;
+  let buildLabel = APP_BUILD_LABEL;
+
+  try {
+    const verFile = path.resolve(rootDir, 'src', 'version.ts');
+    if (fs.existsSync(verFile)) {
+      const raw = fs.readFileSync(verFile, 'utf-8');
+      const vMatch = raw.match(/APP_VERSION\s*=\s*['"]([^'"]+)['"]/);
+      const bMatch = raw.match(/APP_BUILD_NUMBER\s*=\s*(\d+)/);
+      const lMatch = raw.match(/APP_BUILD_LABEL\s*=\s*['"]([^'"]+)['"]/);
+      if (vMatch?.[1]) version = vMatch[1].trim();
+      if (bMatch?.[1]) buildNumber = parseInt(bMatch[1], 10) || buildNumber;
+      if (lMatch?.[1]) buildLabel = lMatch[1].trim();
+    }
+  } catch {
+    // ignore
+  }
+
+  try {
+    const pubManifest = path.resolve(rootDir, 'public', 'ota-manifest.json');
+    if (fs.existsSync(pubManifest)) {
+      const parsed = JSON.parse(fs.readFileSync(pubManifest, 'utf-8'));
+      const mVer = String(parsed?.version || '').trim();
+      if (mVer && compareSemVerStrings(mVer, version) > 0) {
+        version = mVer;
+        if (typeof parsed.buildNumber === 'number') buildNumber = parsed.buildNumber;
+        if (parsed.buildLabel) buildLabel = String(parsed.buildLabel);
+      }
+    }
+  } catch {
+    // ignore
+  }
+
+  return { version, buildNumber, buildLabel };
+}
 
 export interface OtaFileEntry {
   path: string;
@@ -39,6 +101,7 @@ function getConfigPath(rootDir: string): string {
 }
 
 async function runGit(rootDir: string, args: string[], timeout = 25000): Promise<string> {
+  const diskVer = readCurrentVersionFromDisk(rootDir).version;
   if (!fs.existsSync(GIT_DIR_PATH)) {
     await execFileAsync('git', [`--git-dir=${GIT_DIR_PATH}`, 'init', '-b', 'main'], {
       cwd: rootDir
@@ -65,7 +128,7 @@ async function runGit(rootDir: string, args: string[], timeout = 25000): Promise
         `--work-tree=${rootDir}`,
         'commit',
         '-m',
-        `release(v${APP_RELEASE_VERSION}): Fluent Buddy OTA & signed APK`
+        `release(v${diskVer}): Fluent Buddy OTA & signed APK`
       ],
       { cwd: rootDir }
     ).catch(() => {});
@@ -155,6 +218,15 @@ async function getCurrentGitCommit(rootDir: string): Promise<string> {
   }
 }
 
+export function isExcludedFromOtaManifest(relPath: string): boolean {
+  const clean = relPath.replace(/\\/g, '/').replace(/^\/+/, '');
+  if (!clean || clean === 'ota-manifest.json') return true;
+  if (clean.endsWith('.apk') || clean.endsWith('.idsig')) return true;
+  if (clean.startsWith('assets/aistudio/')) return true;
+  if (clean.startsWith('FluentBuddy-Instalator')) return true;
+  return false;
+}
+
 function collectDistFiles(dir: string, baseDir: string, out: OtaFileEntry[] = []): OtaFileEntry[] {
   if (!fs.existsSync(dir)) return out;
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -162,9 +234,10 @@ function collectDistFiles(dir: string, baseDir: string, out: OtaFileEntry[] = []
     const fullPath = path.join(dir, entry.name);
     const relPath = path.relative(baseDir, fullPath).replace(/\\/g, '/');
     if (entry.isDirectory()) {
+      if (relPath === 'assets/aistudio') continue;
       collectDistFiles(fullPath, baseDir, out);
     } else if (entry.isFile()) {
-      if (relPath.endsWith('.apk') || relPath.endsWith('.idsig')) continue;
+      if (isExcludedFromOtaManifest(relPath)) continue;
       const buf = fs.readFileSync(fullPath);
       const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
       out.push({
@@ -182,14 +255,13 @@ export async function generateOtaManifest(rootDir: string): Promise<OtaManifest>
   const publicDir = path.resolve(rootDir, 'public');
   const gh = loadGitHubConfig(rootDir);
   const commitHash = await getCurrentGitCommit(rootDir);
-  const files = collectDistFiles(distDir, distDir).filter(
-    f => f.path !== 'ota-manifest.json'
-  );
+  const diskInfo = readCurrentVersionFromDisk(rootDir);
+  const files = collectDistFiles(distDir, distDir);
 
   const manifest: OtaManifest = {
-    version: APP_RELEASE_VERSION,
-    buildNumber: APP_RELEASE_BUILD,
-    buildLabel: APP_RELEASE_BUILD_LABEL,
+    version: diskInfo.version,
+    buildNumber: diskInfo.buildNumber,
+    buildLabel: diskInfo.buildLabel,
     builtAt: new Date().toISOString(),
     commitHash,
     githubRepo: gh.repoUrl,
@@ -197,21 +269,15 @@ export async function generateOtaManifest(rootDir: string): Promise<OtaManifest>
     files
   };
 
+  const serialized = JSON.stringify(manifest, null, 2);
   try {
     if (fs.existsSync(distDir)) {
-      fs.writeFileSync(
-        path.join(distDir, 'ota-manifest.json'),
-        JSON.stringify(manifest, null, 2),
-        'utf-8'
-      );
+      fs.writeFileSync(path.join(distDir, 'ota-manifest.json'), serialized, 'utf-8');
     }
     if (fs.existsSync(publicDir)) {
-      fs.writeFileSync(
-        path.join(publicDir, 'ota-manifest.json'),
-        JSON.stringify(manifest, null, 2),
-        'utf-8'
-      );
+      fs.writeFileSync(path.join(publicDir, 'ota-manifest.json'), serialized, 'utf-8');
     }
+    fs.writeFileSync(path.resolve(rootDir, 'ota-manifest.json'), serialized, 'utf-8');
   } catch {
     // ignore write errors
   }
@@ -572,8 +638,10 @@ export async function pullUpdatesFromGitHubAndCompare(
   const parsedRepo = parseGitHubOwnerRepo(gh.repoUrl);
   let pulledFromGitHub = false;
   const gitUpdatedFiles: string[] = [];
+  const localDiskVer = readCurrentVersionFromDisk(rootDir).version;
 
   if (parsedRepo) {
+    const branch = gh.branch || 'main';
     const remoteHttps = gh.token
       ? `https://x-access-token:${encodeURIComponent(gh.token)}@github.com/${parsedRepo.owner}/${parsedRepo.repo}.git`
       : `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}.git`;
@@ -581,31 +649,18 @@ export async function pullUpdatesFromGitHubAndCompare(
     try {
       await runGit(rootDir, ['remote', 'remove', 'origin']).catch(() => {});
       await runGit(rootDir, ['remote', 'add', 'origin', remoteHttps]);
-      await runGit(rootDir, ['fetch', 'origin', gh.branch || 'main'], 20000);
+      await runGit(rootDir, ['fetch', 'origin', branch], 20000);
 
-      // Verify remote version before checking out so an older GitHub commit never downgrades the server
       let remoteIsNewer = false;
       try {
         const remoteManifestRaw = await runGit(rootDir, [
           'show',
-          `origin/${gh.branch || 'main'}:public/ota-manifest.json`
+          `origin/${branch}:public/ota-manifest.json`
         ]);
         const remoteManifestObj = JSON.parse(remoteManifestRaw);
         const rVer = String(remoteManifestObj?.version || '').replace(/^v/i, '');
-        const lVer = APP_RELEASE_VERSION.replace(/^v/i, '');
-        const rParts = rVer.split('.').map(Number);
-        const lParts = lVer.split('.').map(Number);
-        for (let i = 0; i < Math.max(rParts.length, lParts.length); i++) {
-          const rn = rParts[i] || 0;
-          const ln = lParts[i] || 0;
-          if (rn > ln) {
-            remoteIsNewer = true;
-            break;
-          }
-          if (rn < ln) {
-            remoteIsNewer = false;
-            break;
-          }
+        if (rVer && compareSemVerStrings(rVer, localDiskVer) > 0) {
+          remoteIsNewer = true;
         }
       } catch {
         remoteIsNewer = false;
@@ -615,7 +670,7 @@ export async function pullUpdatesFromGitHubAndCompare(
         const diffOut = await runGit(rootDir, [
           'diff',
           '--name-only',
-          `HEAD..origin/${gh.branch || 'main'}`
+          `HEAD..origin/${branch}`
         ]).catch(() => '');
 
         for (const f of diffOut.split('\n').map(s => s.trim()).filter(Boolean)) {
@@ -623,11 +678,13 @@ export async function pullUpdatesFromGitHubAndCompare(
         }
 
         if (gitUpdatedFiles.length > 0) {
-          await runGit(rootDir, ['checkout', `origin/${gh.branch || 'main'}`, '--', '.']);
+          await runGit(rootDir, ['checkout', `origin/${branch}`, '--', '.']);
+          if (gitUpdatedFiles.some(f => f.startsWith('src/'))) {
+            await execFileAsync('npm', ['run', 'build'], { cwd: rootDir, timeout: 45000 }).catch(() => {});
+          }
         }
         pulledFromGitHub = true;
       } else if (gh.token) {
-        // Remote on GitHub is older than current server release — push current release to GitHub automatically!
         await performGitCommitAndPush(rootDir, {
           repoUrl: gh.repoUrl,
           branch: gh.branch,
@@ -635,7 +692,7 @@ export async function pullUpdatesFromGitHubAndCompare(
         }).catch(() => {});
       }
     } catch {
-      // Fallback to live server bundle if GitHub repo is unreachable
+      // Fallback: check raw.githubusercontent.com directly via HTTP
     } finally {
       await runGit(rootDir, [
         'remote',
@@ -643,6 +700,53 @@ export async function pullUpdatesFromGitHubAndCompare(
         'origin',
         `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}.git`
       ]).catch(() => {});
+    }
+
+    // Direct HTTP raw.githubusercontent.com sync fallback if git fetch did not pull a newer release on GitHub
+    if (!pulledFromGitHub) {
+      try {
+        const rawBase = `https://raw.githubusercontent.com/${parsedRepo.owner}/${parsedRepo.repo}/${branch}`;
+        const rawRes = await fetch(`${rawBase}/public/ota-manifest.json?t=${Date.now()}`, {
+          cache: 'no-store'
+        }).catch(() => null);
+        if (rawRes && rawRes.ok) {
+          const rawText = await rawRes.text();
+          if (rawText.trim().startsWith('{')) {
+            const rawManifest: OtaManifest = JSON.parse(rawText);
+            const currentDiskVer = readCurrentVersionFromDisk(rootDir).version;
+            if (rawManifest?.version && compareSemVerStrings(rawManifest.version, currentDiskVer) > 0) {
+              const pubPath = path.resolve(rootDir, 'public', 'ota-manifest.json');
+              const distDir = path.resolve(rootDir, 'dist');
+              fs.writeFileSync(pubPath, rawText, 'utf-8');
+              if (fs.existsSync(distDir)) {
+                fs.writeFileSync(path.join(distDir, 'ota-manifest.json'), rawText, 'utf-8');
+              }
+              const rFiles = Array.isArray(rawManifest.files) ? rawManifest.files : [];
+              for (const f of rFiles) {
+                const rel = String(f.path || '').replace(/^\/+/, '');
+                if (!rel || rel.includes('..') || isExcludedFromOtaManifest(rel)) continue;
+                try {
+                  const fRes = await fetch(`${rawBase}/dist/${rel}?t=${Date.now()}`, {
+                    cache: 'no-store'
+                  });
+                  if (fRes.ok) {
+                    const buf = Buffer.from(await fRes.arrayBuffer());
+                    const targetPath = path.join(distDir, rel);
+                    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+                    fs.writeFileSync(targetPath, buf);
+                    gitUpdatedFiles.push(rel);
+                  }
+                } catch {
+                  // ignore individual file fetch error
+                }
+              }
+              pulledFromGitHub = true;
+            }
+          }
+        }
+      } catch {
+        // ignore HTTP fallback error
+      }
     }
   }
 
@@ -666,7 +770,8 @@ export async function pullUpdatesFromGitHubAndCompare(
     totalTrackedFiles: manifest.files.length,
     manifest,
     message: pulledFromGitHub
-      ? `Pobrano i podmieniono najnowsze pliki z GitHub (${parsedRepo?.owner}/${parsedRepo?.repo}@${gh.branch}, commit ${manifest.commitHash}).`
+      ? `Pobrano i podmieniono najnowsze pliki z GitHub (${parsedRepo?.owner}/${parsedRepo?.repo}@${gh.branch}, wersja v${manifest.version}, commit ${manifest.commitHash}).`
       : `Pobrano i zsynchronizowano najnowsze pliki z repozytorium wydań (wersja v${manifest.version}, commit ${manifest.commitHash}).`
   };
 }
+

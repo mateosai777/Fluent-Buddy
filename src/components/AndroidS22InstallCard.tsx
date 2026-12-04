@@ -10,6 +10,7 @@ import {
   ExternalLink
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
+import { APP_VERSION } from '../version';
 
 const ACTIVE_APP_URL =
   'https://ais-dev-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
@@ -82,7 +83,7 @@ export const AndroidS22InstallCard: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>FluentBuddy-Android.apk · v3.21.8 · 2,7 MB</span>
+                  <span>FluentBuddy-Android.apk · v{APP_VERSION} · 2,7 MB</span>
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">
                   {isEn

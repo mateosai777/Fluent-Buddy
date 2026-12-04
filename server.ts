@@ -1387,8 +1387,9 @@ Return ONLY valid JSON matching this structure:
       const apkFile = fs.existsSync(apkAndroidFile) ? apkAndroidFile : apkLegacyFile;
       const apkStats = fs.existsSync(apkFile) ? fs.statSync(apkFile) : null;
       return res.json({
-        version: APP_RELEASE_VERSION,
-        buildNumber: APP_RELEASE_BUILD,
+        version: manifest.version,
+        buildNumber: manifest.buildNumber,
+        buildLabel: manifest.buildLabel,
         git: gitStatus,
         trackedFilesCount: manifest.files.length,
         builtAt: manifest.builtAt,

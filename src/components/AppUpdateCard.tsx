@@ -13,15 +13,39 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
 import { isStandaloneAndroidApk } from '../utils/androidBridge';
+import { APP_VERSION, APP_BUILD_NUMBER, APP_BUILD_LABEL } from '../version';
 
 const DEFAULT_OTA_SERVER_URL =
   'https://ais-dev-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
 const SHARED_OTA_SERVER_URL =
   'https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
 
-export const BUNDLED_APP_VERSION = '3.21.11';
+export const BUNDLED_APP_VERSION = APP_VERSION;
+export const BUNDLED_APP_BUILD_NUMBER = APP_BUILD_NUMBER;
+export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
+  {
+    version: '3.21.13',
+    date: '04.12.2026',
+    build: '3500 (041226-1345)',
+    title: 'Centralny rejestr wersji (src/version.ts) i automatyczny generator manifestu OTA',
+    changes: [
+      'Zintegrowano wszystkie numery wersji w jednym centralnym pliku (src/version.ts), eliminując rozbieżności między Ustawieniami, kartą APK, serwerem OTA i manifestem GitHub.',
+      'Naprawiono wyświetlanie aktualnej wersji pod nagłówkiem Ustawienia aplikacji (wcześniej na stałe widniał napis v3.21.8).',
+      'Zautomatyzowano generowanie i weryfikację sum kontrolnych SHA-256 w public/ota-manifest.json oraz dist/ota-manifest.json po każdej kompilacji.'
+    ]
+  },
+  {
+    version: '3.21.12',
+    date: '04.12.2026',
+    build: '3400 (041226-1250)',
+    title: 'Automatyczna synchronizacja wersji OTA i pełny audyt słownika',
+    changes: [
+      'Naprawiono problem synchronizacji manifestu OTA na urządzeniach mobilnych.',
+      'Przeprowadzono rygorystyczny audyt całego słownika oraz zoptymalizowano mechanizm wykrywania aktualizacji.'
+    ]
+  },
   {
     version: '3.21.11',
     date: '04.12.2026',
@@ -160,29 +184,30 @@ export function compareVersions(v1: string, v2: string): number {
   return 0;
 }
 
-function getEffectiveInstalledVersion(): string {
+export function getEffectiveInstalledVersion(): string {
+  let best = BUNDLED_APP_VERSION;
   try {
     if (isStandaloneAndroidApk() && window.AndroidNativeApp?.getVersionName) {
       const nativeVer = cleanVersionString(window.AndroidNativeApp.getVersionName() || '');
-      const storedApkVer = cleanVersionString(localStorage.getItem(STORAGE_INSTALLED_VER_KEY) || '');
-      if (nativeVer && storedApkVer) {
-        return compareVersions(storedApkVer, nativeVer) > 0 ? storedApkVer : nativeVer;
+      if (nativeVer && compareVersions(nativeVer, best) > 0) {
+        best = nativeVer;
       }
-      if (nativeVer) return nativeVer;
     }
   } catch {
     // ignore
   }
   try {
     const stored = cleanVersionString(localStorage.getItem(STORAGE_INSTALLED_VER_KEY) || '');
-    if (stored) {
-      return stored;
+    if (stored && compareVersions(stored, best) > 0) {
+      best = stored;
     }
-    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, BUNDLED_APP_VERSION);
+    if (stored !== best) {
+      localStorage.setItem(STORAGE_INSTALLED_VER_KEY, best);
+    }
   } catch {
     // ignore
   }
-  return BUNDLED_APP_VERSION;
+  return best;
 }
 
 export const AppUpdateCard: React.FC = () => {
@@ -507,7 +532,7 @@ export const AppUpdateCard: React.FC = () => {
         }
       }
 
-      // STEP 2: Load new release manifest and push to GitHub
+      // STEP 2: Load new release manifest, upload all dist/* files first, then commit ota-manifest.json last
       const localManifestRes = await fetch('/ota-manifest.json?t=' + Date.now(), {
         cache: 'no-store'
       });
@@ -518,32 +543,33 @@ export const AppUpdateCard: React.FC = () => {
       const manifestBase64 = arrayBufferToBase64(manifestBuffer);
       const manifestJson = JSON.parse(new TextDecoder().decode(manifestBuffer));
 
-      const firstCommit = await putGitHubFile(
-        'public/ota-manifest.json',
-        manifestBase64,
-        `chore(ota): update public/ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION}, backup v${effectivePrevVer} saved)`
-      );
-      await putGitHubFile(
-        'ota-manifest.json',
-        manifestBase64,
-        `chore(ota): update ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION})`
-      );
-
       const files: Array<{ path: string; sha256: string }> = Array.isArray(manifestJson.files)
         ? manifestJson.files
         : [];
 
-      let pushedCount = 2;
+      let pushedCount = 0;
+      const isApkEnv = isStandaloneAndroidApk();
       for (const f of files) {
         const cleanRel = f.path.replace(/^\/+/, '');
+        if (!cleanRel || cleanRel.startsWith('assets/aistudio/') || cleanRel.endsWith('.idsig')) {
+          continue;
+        }
         try {
-          const fileRes = await fetch(`/${cleanRel}`, { cache: 'no-store' });
-          if (!fileRes.ok) continue;
+          let fileRes: Response | null = null;
+          if (!isApkEnv) {
+            fileRes = await fetch(`/api/ota/file?path=${encodeURIComponent(cleanRel)}&t=${Date.now()}`, {
+              cache: 'no-store'
+            }).catch(() => null);
+          }
+          if (!fileRes || !fileRes.ok) {
+            fileRes = await fetch(`/${cleanRel}`, { cache: 'no-store' }).catch(() => null);
+          }
+          if (!fileRes || !fileRes.ok) continue;
           const buf = await fileRes.arrayBuffer();
           const b64 = arrayBufferToBase64(buf);
           if (!silent) {
             setUpdateStepText(
-              `Krok 2/3: Wysyłanie na GitHub po wykonaniu kopii zapasowej v${effectivePrevVer} (${pushedCount}/${files.length + 2}): dist/${cleanRel}...`
+              `Krok 2/3: Wysyłanie plików wydania na GitHub po kopii zapasowej v${effectivePrevVer} (${pushedCount + 1}/${files.length + 2}): dist/${cleanRel}...`
             );
           }
           await putGitHubFile(
@@ -556,6 +582,19 @@ export const AppUpdateCard: React.FC = () => {
           // continue with remaining files
         }
       }
+
+      const firstCommit = await putGitHubFile(
+        'public/ota-manifest.json',
+        manifestBase64,
+        `chore(ota): update public/ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION}, backup v${effectivePrevVer} saved)`
+      );
+      pushedCount++;
+      await putGitHubFile(
+        'ota-manifest.json',
+        manifestBase64,
+        `chore(ota): update ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION})`
+      );
+      pushedCount++;
 
       const commitSha = firstCommit?.commit?.sha
         ? String(firstCommit.commit.sha).slice(0, 7)
@@ -1071,8 +1110,17 @@ export const AppUpdateCard: React.FC = () => {
         localStorage.setItem(STORAGE_OTA_COMMIT_KEY, String(data.commitHash));
       }
 
-      const newVer = cleanVersionString(data.version || BUNDLED_APP_VERSION);
-      const safeVer = compareVersions(newVer, currentLocalVer) >= 0 ? newVer : currentLocalVer;
+      let safeVer = currentLocalVer;
+      for (const candidateVer of [
+        cleanVersionString(data.version || ''),
+        cleanVersionString(remoteManifest?.version || ''),
+        cleanVersionString(githubRemoteVersion || ''),
+        BUNDLED_APP_VERSION
+      ]) {
+        if (candidateVer && compareVersions(candidateVer, safeVer) > 0) {
+          safeVer = candidateVer;
+        }
+      }
       localStorage.setItem(STORAGE_INSTALLED_VER_KEY, safeVer);
       setInstalledVersion(safeVer);
 
@@ -1083,7 +1131,7 @@ export const AppUpdateCard: React.FC = () => {
         type: 'success',
         text: isEn
           ? `Update complete (v${safeVer}, commit ${data.commitHash}). Downloaded & replaced ${changedFiles.length} files (${data.totalTrackedFiles} verified). Restarting application...`
-          : `${data.message} Pobrano i podmieniono zmienionych plików: ${changedFiles.length} (zweryfikowano ${data.totalTrackedFiles} plików). Za chwilę nastąpi automatyczny restart aplikacji...`
+          : `Zaktualizowano aplikację do wersji v${safeVer} (commit ${data.commitHash || 'latest'}). Pobrano i podmieniono zmienionych plików: ${changedFiles.length} (zweryfikowano ${data.totalTrackedFiles} plików). Za chwilę nastąpi automatyczny restart aplikacji...`
       });
 
       setUpdateStepText(
