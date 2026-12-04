@@ -1,0 +1,434 @@
+# PROJECT_IDENTITY.md — Pełna Specyfikacja Techniczna, Katalog Funkcji i Plan Aplikacji Fluent Buddy
+
+> **Nazwa aplikacji:** Fluent Buddy – AI English Speaking Coach  
+> **Identyfikator Apletu (Applet ID):** `a29ff582-22cd-4735-bce4-1c4fa047887d`  
+> **Wersja specyfikacji:** `v3.19`  
+> **Ostatnia aktualizacja:** `2026-12-02 02:02`  
+> **Punkt przywracania (Backup archiwum przed Etapem 19):** `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` (instrukcja przywrócenia 1 komendą w [`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))  
+> **Powiązane dokumenty identyfikacyjne:**  
+> - [`/CLAUDE.md`](./CLAUDE.md) — Instrukcje operacyjne i reguły nienaruszalne dla Claude AI / Asystentów AI  
+> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–19 z datami i godzinami)  
+> - [`/README.md`](./README.md) — Przewodnik konfiguracji użytkownika, 6 Filarów Szybkiej Nauki i personalizacji promptów  
+> - [`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md) — Instrukcja przywracania kopii zapasowej z archiwum `.tar.gz`  
+> - [`/install.md`](./install.md) — Instrukcja instalacji PWA (Desktop, Android APK, iOS)
+
+---
+
+## Spis Treści
+
+1. [Metryczka i Tożsamość Aplikacji (App Identity Card)](#1-metryczka-i-tożsamość-aplikacji-app-identity-card)
+2. [Kompletne Drzewo Plików Projektu (Complete Directory Tree)](#2-kompletne-drzewo-plików-projektu-complete-directory-tree)
+3. [Katalog Kontraktów API Backendu (12 Endpointów REST / SSE)](#3-katalog-kontraktów-api-backendu-12-endpointów-rest--sse)
+4. [Szczegółowy Opis Wszystkich Plików i Funkcji (Backend & Frontend)](#4-szczegółowy-opis-wszystkich-plików-i-funkcji-backend--frontend)
+5. [Schemat Przechowywania Danych (`localStorage`, `sessionStorage`, Backup JSON v3)](#5-schemat-przechowywania-danych-localstorage-sessionstorage-backup-json-v3)
+6. [Specyfikacja Kluczowych Algorytmów (Audio VAD, SRS, Ocena Wymowy F1+LCS, Shadowing WPM, IELTS Band & Radar CEFR)](#6-specyfikacja-kluczowych-algorytmów-audio-vad-srs-ocena-wymowy-f1lcs-shadowing-wpm-ielts-band--radar-cefr)
+7. [Plan Aplikacji i Mapa Rozwoju Kolejnych Funkcji (Application Blueprint & Roadmap)](#7-plan-aplikacji-i-mapa-rozwoju-kolejnych-funkcji-application-blueprint--roadmap)
+
+---
+
+## 1. Metryczka i Tożsamość Aplikacji (App Identity Card)
+
+| Parametr | Wartość / Specyfikacja |
+| :--- | :--- |
+| **Nazwa produktu** | **Fluent Buddy – AI English Speaking Coach** |
+| **Główny cel biznesowy** | Nauka płynnego, naturalnego mówienia po angielsku (poziomy CEFR `A1`–`C2`) bez tłumaczenia w głowie, z możliwością wtrącania polskich słów podczas rozmowy (*Gentle Word Recovery PL→EN* + mikro-drille *Say It Right*), treningiem *Shadowing WPM*, inteligentnymi powtórkami SRS (baza 650 zwrotów), Symulatorem Egzaminu Ustnego na Czas (IELTS / FCE / Job Interview STAR), 40 scenariuszami ról oraz raportem egzaminacyjnym z Radarem Bogactwa Słownictwa CEFR. |
+| **Architektura uruchomieniowa** | Full-Stack Single-Port Node.js (`server.ts` na porcie `3000`): Express 4 obsługuje trasy `/api/*`, a w trybie deweloperskim montuje `vite.middlewares` (w produkcji serwuje katalog `dist/`). |
+| **Frontend Stack** | React `19.0.0`, TypeScript `5.8`, Vite `6.2`, Tailwind CSS `4.1` (`@tailwindcss/vite`), `lucide-react` (ikony), `vite-plugin-pwa` (Progressive Web App). |
+| **Backend & Dual-AI Stack** | Node.js + Express + `tsx` + Hybryda **Groq LPU Cloud (`api.groq.com/openai/v1`)** ↔ **Google Gemini (`@google/genai ^1.29.0`)** z automatycznym dwukierunkowym failoverem (`aiProvider: 'auto' | 'groq' | 'gemini'`). |
+| **Modele Groq LPU („Voice Turbo”)** | • **STT Audio (EN+PL):** `whisper-large-v3-turbo` (~150 ms, multipart WAV, z filtrem `no_speech_prob` i halucynacji napisów)<br>• **Konwersacja SSE / Analiza:** `llama-3.3-70b-versatile` (domyślny, ~600+ tok/s), `llama-3.1-8b-instant` (ultraszybki czat i detektor słów PL→EN ~120 ms), `deepseek-r1-distill-llama-70b`, `qwen-qwq-32b`, `gemma2-9b-it`. |
+| **Domyślne modele Gemini** | Podstawowy (`DEFAULT_PRIMARY_MODEL`): **`gemini-3.1-flash-lite`**<br>Zapasowy (`DEFAULT_FALLBACK_MODEL`): **`gemini-3.8-flash`**<br>Pełna pula zdrowych modeli: `['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']`. |
+| **Wycofane modele (zablokowane)** | `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, `gemini-2.0-*`, `gemini-1.5-*`, `gemini-3.5-transcribe` — automatycznie mapowane przez `normalizeGeminiModel()` w `server/buddy/model-quota.ts`. |
+| **Języki interfejsu (i18n)** | Polski (`pl` – domyślny) oraz Angielski (`en`), przełączane w locie bez przeładowania strony (`LanguageContext.tsx`). |
+| **Uprawnienia przeglądarki** | `microphone` (`metadata.json` -> `requestFramePermissions: ["microphone"]`). |
+
+---
+
+## 2. Kompletne Drzewo Plików Projektu (Complete Directory Tree)
+
+Poniżej znajduje się pełna struktura katalogów i wszystkich 54 plików składających się na aplikację:
+
+```text
+/ (Workspace Root)
+├── CLAUDE.md                                  # Instrukcje architektoniczne i reguły kontynuacji dla Claude AI / Asystentów AI
+├── PROJECT_IDENTITY.md                        # Niniejszy dokument: pełna specyfikacja techniczna, API, funkcje i algorytmy
+├── README.md                                  # Dokumentacja użytkownika: konfiguracja Groq/Gemini, ustawienia, personalizacja promptów
+├── TODO.md                                    # Pełny dziennik zmian (Etapy 1–15) z datami i godzinami
+├── install.md                                 # Instrukcja instalacji PWA na komputerze, Androidzie (.apk) i iOS
+├── metadata.json                              # Konfiguracja apletu AI Studio (nazwa, opis, uprawnienia mikrofonu)
+├── package.json                               # Definicja zależności i skryptów (dev, build, start, lint)
+├── tsconfig.json                              # Konfiguracja TypeScript (ES2022, bundler, react-jsx)
+├── vite.config.ts                             # Konfiguracja Vite 6 + Tailwind CSS 4 + VitePWA (manifest + Workbox)
+├── index.html                                 # Szablon HTML (tytuł, meta OG, czcionki Google Fonts: Inter & JetBrains Mono)
+├── .env.example                               # Wzór zmiennych środowiskowych (GEMINI_API_KEY, APP_URL)
+├── .gitignore                                 # Ignorowane pliki Git
+├── server.ts                                  # Główny serwer Express (port 3000, rate-limiter, 12 endpointów /api/*, Vite middleware)
+│
+├── public/                                    # Zasoby statyczne PWA
+│   └── icon.svg                               # Ikona wektorowa aplikacji (używana przez manifest PWA)
+│
+├── server/                                    # Warstwa serwerowa silnika AI Buddy (Groq LPU + Google Gemini)
+│   ├── prompts/
+│   │   ├── buddy.system.txt                   # Główny prompt systemowy rozmowy ("FRIEND FIRST. LANGUAGE COMPANION SECOND")
+│   │   └── buddy.analyst.txt                  # Prompt systemowy analityka po sesji (zwracający ustrukturyzowany JSON)
+│   │
+│   └── buddy/
+│       ├── model-quota.ts                     # Centralny moduł modeli Gemini, rejestr limitów 429/404, normalizacja modeli, helpery
+│       ├── groq.service.ts                    # Klient Groq LPU (whisper-large-v3-turbo STT, Llama 3.3 70B SSE/JSON, weryfikacja gsk_...)
+│       ├── buddy.types.ts                     # Interfejsy TypeScript backendu (BuddySettings, AIProvider, ExamSimulationConfig, itd.)
+│       ├── buddy.settings.ts                  # Walidator i domyślne wartości ustawień BuddySettings na serwerze
+│       ├── buddy.prompt.ts                    # Dwuwarstwowy builder promptu + formatCompactMemory() + kontekst scenariusza/egzaminu
+│       ├── buddy.word-recovery.ts             # Silnik Gentle Word Recovery (230+ słów + 650 zwrotów + detektor AI Groq 8B / Gemini)
+│       ├── buddy.service.ts                   # Hybrydowy silnik czatu na żywo (Groq LPU <-> Gemini SSE streaming + scalanie historii)
+│       └── buddy.analyst.ts                   # Asynchroniczny analityk rozmowy po sesji (Groq LPU <-> Gemini fallback)
+│
+└── src/                                       # Warstwa kliencka (React 19 + TypeScript)
+    ├── main.tsx                               # Punkt montowania React (<StrictMode><App /></StrictMode>)
+    ├── index.css                              # Arkusz stylów Tailwind CSS 4 (@import "tailwindcss"; + custom utilities)
+    ├── types.ts                               # Główne typy aplikacji (UserPreferences z aiProvider/groqApiKey/groqModel, PhraseItem, itd.)
+    ├── App.tsx                                # Korzeń aplikacji: stan globalny, synchronizacja ustawień/SRS, symulator egzaminu, Backup JSON v3
+    │
+    ├── types/
+    │   └── buddy.ts                           # Typy i stałe domyślne Buddy'ego na frontendzie (ExamSimulationConfig, ActiveScenarioContext)
+    │
+    ├── i18n/
+    │   ├── translations.ts                    # Słownik wszystkich tekstów UI w języku polskim (pl) i angielskim (en)
+    │   └── LanguageContext.tsx                # Kontekst Reacta udostępniający funkcję t(key, params), lang oraz setLang
+    │
+    ├── hooks/
+    │   ├── useBuddySettings.ts                # Hook Reacta synchronizujący BuddySettings z localStorage (fluent-buddy-settings-v1)
+    │   └── useBuddyMemory.ts                  # Hook Reacta zarządzający pamięcią długoterminową (fluent-buddy-memory-v1)
+    │
+    ├── utils/
+    │   └── storage.ts                         # Stałe domyślne (aiProvider: 'auto', groqModel: 'llama-3.3-70b-versatile'), 40 scenariuszy, SRS
+    │
+    ├── data/                                  # Wbudowana baza 650 zwrotów (10 plików tematycznych/poziomowych + indeks)
+    │   ├── index.ts                           # Eksport ALL_PHRASES (650 zwrotów), getPhraseLevel(), matchesActivePhraseLevel()
+    │   ├── phrasesA1.ts                       # 50 podstawowych zwrotów poziomu A1 (id: a1-1 .. a1-50)
+    │   ├── phrasesA2.ts                       # 50 zwrotów poziomu A2 (id: a2-1 .. a2-50)
+    │   ├── phrasesB1.ts                       # 50 zwrotów poziomu B1 (id: b1-1 .. b1-50)
+    │   ├── phrasesB2.ts                       # 50 zwrotów poziomu B2 (id: b2-1 .. b2-50)
+    │   ├── pack2Everyday.ts                   # 75 zwrotów kategorii Everyday (A1–B2, id: p2-ev-*)
+    │   ├── pack2Business.ts                   # 75 zwrotów kategorii Business (A1–B2, id: p2-bus-*)
+    │   ├── pack2Travel.ts                     # 75 zwrotów kategorii Travel (A1–B2, id: p2-trv-*)
+    │   ├── pack2Social.ts                     # 75 zwrotów kategorii Social (A1–B2, id: p2-soc-*)
+    │   ├── pack2Work.ts                       # 75 zwrotów kategorii Work (A1–B2, id: p2-wrk-*)
+    │   └── pack2Personal.ts                   # 75 zwrotów kategorii Personal (A1–B2, id: p2-per-*)
+    │
+    ├── services/
+    │   ├── voiceCapture.ts                    # Nagrywanie Web Audio API (16 kHz mono WAV, kalibracja szumu, VAD, SNR confidence)
+    │   ├── buddyApi.ts                        # Klient HTTP i SSE do komunikacji z /api/buddy/* (automatyczna propagacja kluczy Groq + Gemini)
+    │   ├── buddyStorage.ts                    # Odczyt, walidacja i zapis fluent-buddy-settings-v1 oraz fluent-buddy-memory-v1
+    │   ├── aiService.ts                       # TTS (speakText, createStreamingSpeaker), verifyGeminiApiKey, verifyGroqKeyServer, fetchAvailableGroqModels
+    │   ├── voiceCatalog.ts                    # 10 kuratorowanych profili lektorów (VOICE_PRESETS) + klasyfikacja głosów urządzenia
+    │   ├── teachers.ts                        # Prompty 6 osobowości (PERSONALITY_PROMPTS), CORRECTION_INSTRUCTIONS, EXAMINER_MODIFIERS
+    │   └── analysis.ts                        # Silnik oceniania sesji (EXAMINER_SCORING_CONFIG, WPM, analyzeLexicalAndExamProfile: Radar CEFR + IELTS Band)
+    │
+    ├── components/
+    │   ├── Header.tsx                         # Górny pasek aplikacji (logo, selektor CEFR, przełącznik PL/EN, Dark Mode, Ustawienia)
+    │   ├── BottomNav.tsx                      # Dolny pasek nawigacji (Start, AI Buddy, Trening, Scenariusze, Zwroty z badge SRS, Raporty)
+    │   ├── AiAvatar.tsx                       # Kompaktowy pasek awatara AI Buddy z wizualizacją stanu (mówi / słucha / myśli)
+    │   ├── BuddySettings.tsx                  # Komponent konfiguracji Buddy Settings + edytor zainteresowań + Eksport/Import JSON
+    │   ├── StrictnessThresholdsEditor.tsx     # Edytor progów % dla 3 kolorów oceny wymowy (Czerwony / Żółty / Zielony) i minimalnego STT
+    │   ├── ReportView.tsx                     # Raport sesji (Examiner Score, Arkusz 4 kryteriów IELTS Band 4.0-9.0, Radar Słownictwa CEFR, zamienniki A1->B2)
+    │   └── TranscriptView.tsx                 # Widok transkryptu rozmowy z podświetlaniem błędów inline i filtrami kategorii
+    │
+    └── views/
+        ├── DashboardView.tsx                  # Widok Start (dzienny cel minut, streak, skrót do AI Buddy, Zwrot Dnia, licznik SRS)
+        ├── AiBuddyView.tsx                    # Widok rozmowy z AI Buddy (Groq/Gemini SSE, Hands-Free WAV+VAD, Timer Egzaminu, Mikro-Drill „🎙️ Powtórz”)
+        ├── DailyPracticeView.tsx              # Widok 5-krokowego treningu dziennego + Power Drill z osobistych błędów i słów PL→EN
+        ├── PhrasebookView.tsx                 # Widok Moje Zwroty (650+ zwrotów, SRS, tryb „🎧 Shadowing” z paskiem rytmu WPM, test wymowy, CSV)
+        ├── ScenariosView.tsx                  # Symulator Egzaminu Ustnego na Czas (IELTS / FCE / Job Interview STAR) + 40 scenariuszy (A1–B2)
+        ├── CustomTopicsView.tsx               # Widok generatora własnych tematów AI (/api/topics/generate z obsługą Groq/Gemini)
+        ├── AnalyticsView.tsx                  # Widok historii raportów sesji z wykresem trendów SVG (Wynik / WPM / Błędy)
+        └── SettingsView.tsx                   # Widok Ustawień (Karta Groq LPU Voice Turbo gsk_..., Klucz Gemini, głosy TTS, suwak ciszy, progi)
+```
+
+---
+
+## 3. Katalog Kontraktów API Backendu (12 Endpointów REST / SSE)
+
+Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRateLimiter` (60 żądań / 60 sekund na IP) oraz przyjmują ładunek JSON do `512kb` (dla nagrań audio WAV Base64).
+
+### 3.1. `POST /api/buddy/chat/stream` (Główny endpoint rozmowy — Server-Sent Events, Hybryda Groq LPU ↔ Gemini)
+- **Plik wykonawczy:** `server/buddy/buddy.service.ts` -> `streamBuddyReply()`
+- **Wejście (`BuddyChatRequest`):**
+  ```json
+  {
+    "message": "Yesterday I went to sklep and bought a new samochód.",
+    "history": [{ "role": "user" | "model", "content": "..." }],
+    "settings": { "cefrLevel": "A2", "correctionMode": "soft", "personality": "friendly", "wordRecoveryEnabled": true, "memoryEnabled": true, "analysisEnabled": true, "englishVariant": "American", "useCustomPrompt": false, "customPrompt": "" },
+    "memory": { "interests": [], "recurringMistakes": [], "wordReplacements": [], "sessionSummaries": [], "lastUpdated": "..." },
+    "scenarioContext": { "id": "...", "title": "...", "goal": "...", "keyPhrases": [], "mode": "scenario" | "custom_topic" | "mistake_drill" | "exam_simulation", "examConfig": { "examType": "ielts_part2_3", "durationSeconds": 180, "cueCardTitle": "...", "cueCardBullets": ["..."] } },
+    "apiKey": "opcjonalny-klucz-gemini",
+    "primaryModel": "gemini-3.1-flash-lite",
+    "fallbackModel": "gemini-3.8-flash",
+    "aiProvider": "auto",
+    "groqApiKey": "gsk_...",
+    "groqModel": "llama-3.3-70b-versatile"
+  }
+  ```
+- **Strumień wyjściowy SSE (`text/event-stream`):**
+  - Token tekstu: `data: {"type":"chunk","text":"Oh, nice! Did you say "}\n\n`
+  - Koniec strumienia + odzyskane słowa PL→EN: `data: {"type":"done","reply":"pełna odpowiedź","recoveredWordPairs":[{"polishWord":"sklep","englishWord":"shop / store","contextSentence":"..."}]}\n\n`
+  - Błąd: `data: {"type":"error","error":"komunikat"}\n\n`
+- **Działanie hybrydowe:** Jeśli `aiProvider` to `'auto'` lub `'groq'` i podano klucz `groqApiKey` (`gsk_...`), strumieniowanie wykonuje się przez Groq LPU (`streamGroqChatCompletion` w ~250 ms do pierwszego tokenu). W razie błędu Groq automatycznie przełącza na łańcuch Google Gemini (`buildHealthyModelChain`). Jeśli wybrano Gemini i wystąpi błąd `429 RESOURCE_EXHAUSTED`, zapytanie jest automatycznie przejmowane przez Groq LPU.
+
+### 3.2. `POST /api/buddy/chat` (Synchroniczny fallback rozmowy JSON, Hybryda Groq LPU ↔ Gemini)
+- **Plik wykonawczy:** `server/buddy/buddy.service.ts` -> `generateBuddyReply()`
+- **Wejście:** identyczne jak `/api/buddy/chat/stream`.
+- **Wyjście (`BuddyChatResponse`):** `{ "reply": "...", "recoveredWordPairs": [...] }`.
+
+### 3.3. `POST /api/buddy/transcribe-bilingual` (Dwujęzyczna transkrypcja audio 16 kHz WAV EN + PL: Groq `whisper-large-v3-turbo` ↔ Gemini Audio)
+- **Plik wykonawczy:** `server.ts` + `server/buddy/groq.service.ts` -> `transcribeAudioWithGroqWhisper()`
+- **Wejście:**
+  ```json
+  {
+    "audioBase64": "UklGRiQAAABXQVZFZm10...",
+    "mimeType": "audio/wav",
+    "apiKey": "opcjonalny",
+    "primaryModel": "gemini-3.1-flash-lite",
+    "fallbackModel": "gemini-3.8-flash",
+    "aiProvider": "auto",
+    "groqApiKey": "gsk_..."
+  }
+  ```
+- **Działanie:**
+  1. Szybka bramka PCM `isLikelySilentWav(audioBuffer)` sprawdza RMS i peak próbek 16-bit PCM w `<1 ms`. Jeśli nagranie to cisza/szum tła (`rms < 0.0045` i `peak < 0.022`), natychmiast zwraca `{ "transcript": "" }` bez wywołania AI.
+  2. **Ścieżka 1 (Groq LPU Whisper Turbo):** Gdy dostępny jest klucz Groq (`aiProvider !== 'gemini'`), wysyła plik WAV do `https://api.groq.com/openai/v1/audio/transcriptions` na model **`whisper-large-v3-turbo`** (`response_format: verbose_json`, `temperature: 0.0`). Sprawdza `no_speech_prob` segmentów oraz filtruje halucynacje napisów (`SUBTITLE_HALLUCINATION_PATTERNS`).
+  3. **Ścieżka 2 (Google Gemini Audio Fallback):** Gdy brak klucza Groq lub wybrano `gemini`, wysyła `inlineData` (`audio/wav`) do łańcucha modeli Gemini `buildHealthyModelChain` z `temperature: 0.0` i instrukcją zachowania słów angielskich po angielsku, a słów polskich po polsku.
+- **Wyjście:** `{ "transcript": "Yesterday I went to sklep", "provider": "groq-whisper-v3-turbo" }`.
+
+### 3.4. `POST /api/buddy/analyze` (Asynchroniczny Language Analyst po zakończeniu rozmowy — Hybryda Groq ↔ Gemini)
+- **Plik wykonawczy:** `server/buddy/buddy.analyst.ts` -> `analyzeBuddyConversation()`
+- **Wejście:** `{ "transcript": [{ "role": "user"|"model", "content": "..." }], "settings": BuddySettings, "apiKey": "...", "primaryModel": "...", "fallbackModel": "...", "aiProvider": "auto", "groqApiKey": "...", "groqModel": "..." }`.
+- **Wyjście (`BuddyAnalystReport`):**
+  ```json
+  {
+    "summary": "2-3 zdania podsumowania po polsku",
+    "positive_observations": ["Pochwała 1 po polsku", "Pochwała 2 po polsku"],
+    "recurring_mistakes": [
+      {
+        "pattern": "Grammar: Past Simple tense",
+        "original": "Yesterday I go to work",
+        "correction": "Yesterday I went to work",
+        "category": "grammar",
+        "explanation": "Wyjaśnienie po polsku",
+        "severity": "medium"
+      }
+    ],
+    "polish_word_replacements": [{ "polishWord": "sklep", "englishWord": "shop", "contextSentence": "..." }],
+    "useful_expressions": [{ "phrase": "...", "translation": "...", "example": "..." }],
+    "suggested_cefr_adjustments": "Ocena dopasowania poziomu po polsku"
+  }
+  ```
+
+### 3.5. `POST /api/buddy/hints` (Podpowiedzi odpowiedzi na żywo „💡 Podpowiedź” — Hybryda Groq ↔ Gemini)
+- **Plik wykonawczy:** `server.ts`
+- **Wejście:** `{ "history": [...], "cefrLevel": "A2", "scenarioContext": {...}, "apiKey": "...", "aiProvider": "auto", "groqApiKey": "...", "groqModel": "..." }`.
+- **Wyjście:** `{ "hints": [{ "reply": "Naturalna odpowiedź EN", "translation": "Tłumaczenie PL", "tip": "Krótka wskazówka PL" }] }` (2 propozycje).
+
+### 3.6. `POST /api/buddy/translate-phrase` (Tłumaczenie zaznaczonego słowa/zwrotu do Phrasebooka — Hybryda Groq ↔ Gemini)
+- **Plik wykonawczy:** `server.ts`
+- **Wejście:** `{ "phrase": "piece of cake", "contextSentence": "The exam was a piece of cake.", "cefrLevel": "B1", "apiKey": "...", "aiProvider": "auto", "groqApiKey": "..." }`.
+- **Wyjście:** `{ "phrase": "piece of cake", "translation": "bułka z masłem", "context": "Idiom używany, gdy coś jest bardzo łatwe", "example": "The exam was a piece of cake." }`.
+
+### 3.7. `POST /api/buddy/translate-message` (Tłumaczenie pełnego dymka wiadomości na język polski — Hybryda Groq ↔ Gemini)
+- **Plik wykonawczy:** `server.ts`
+- **Wejście:** `{ "text": "Pełna wypowiedź z czatu...", "apiKey": "...", "aiProvider": "auto", "groqApiKey": "..." }`.
+- **Wyjście:** `{ "translation": "Naturalne polskie tłumaczenie całej wiadomości..." }`.
+
+### 3.8. `POST /api/topics/generate` (Generator AI Własnych Tematów Konwersacji — Hybryda Groq ↔ Gemini)
+- **Plik wykonawczy:** `server.ts`
+- **Wejście:** `{ "topicName": "Negocjacje podwyżki w IT", "level": "B2", "apiKey": "...", "aiProvider": "auto", "groqApiKey": "..." }`.
+- **Wyjście:** `{ "description": "...", "phrases": ["5 zwrotów EN"], "phraseTranslations": ["5 tłumaczeń PL"], "questions": ["3 pytania konwersacyjne EN"] }`.
+
+### 3.9. `POST /api/verify-key` (Walidacja klucza Google Gemini API na żywo w Ustawieniach)
+- **Plik wykonawczy:** `server.ts`
+- **Wejście:** `{ "apiKey": "AIzaSy...", "model": "gemini-3.1-flash-lite" }`.
+- **Wyjście:** `{ "valid": true, "usingEnvKey": false, "availableModels": ["gemini-3.1-flash-lite", ...] }`.
+
+### 3.10. `GET /api/models` oraz `POST /api/models` (Pobieranie listy wspieranych modeli czatowych Gemini)
+- **Plik wykonawczy:** `server.ts` (filtruje modele za pomocą `isSupportedChatModel()` z `server/buddy/model-quota.ts`).
+- **Wyjście:** `{ "models": ["gemini-3.1-flash-lite", "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-4-hydrogen", ...] }`.
+
+### 3.11. `POST /api/verify-groq-key` (Walidacja darmowego klucza Groq LPU API `gsk_...` na żywo w Ustawieniach)
+- **Plik wykonawczy:** `server.ts` + `server/buddy/groq.service.ts` -> `verifyGroqApiKey()`
+- **Wejście:** `{ "groqApiKey": "gsk_...", "model": "llama-3.3-70b-versatile" }`.
+- **Wyjście:** `{ "valid": true, "availableModels": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", ...] }`.
+
+### 3.12. `GET /api/groq/models` oraz `POST /api/groq/models` (Pobieranie listy modeli czatowych Groq LPU)
+- **Plik wykonawczy:** `server.ts` + `server/buddy/groq.service.ts` -> `fetchGroqChatModels()`
+- **Wyjście:** `{ "models": ["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "deepseek-r1-distill-llama-70b", "qwen-qwq-32b", "gemma2-9b-it"] }`.
+
+---
+
+## 4. Szczegółowy Opis Wszystkich Plików i Funkcji (Backend & Frontend)
+
+### 4.1. Moduły Backendowe (`server.ts` i `server/buddy/*`)
+
+#### `server/buddy/groq.service.ts` — Klient Ultraszybkiego Silnika Groq LPU („Voice Turbo”)
+- `DEFAULT_GROQ_CHAT_MODEL` = `'llama-3.3-70b-versatile'`, `FAST_GROQ_CHAT_MODEL` = `'llama-3.1-8b-instant'`, `DEFAULT_GROQ_STT_MODEL` = `'whisper-large-v3-turbo'`.
+- `resolveGroqApiKey(clientKey)`: zwraca klucz przesłany z klienta (`gsk_...`) lub `process.env.GROQ_API_KEY`.
+- `normalizeGroqModel(model)`: waliduje nazwę modelu Groq i odrzuca modele nieczatowe (`whisper`, `tts`, `guard`).
+- `verifyGroqApiKey(apiKey, testModel)`: weryfikuje klucz `gsk_...` przeciwko `/openai/v1/models` oraz wykonuje 1-tokenowy ping czatowy.
+- `fetchGroqChatModels(apiKey)`: pobiera listę modeli z konta Groq i sortuje według priorytetu konwersacyjnego.
+- `generateGroqChatCompletion(options)`: synchroniczne wywołanie `/openai/v1/chat/completions` z obsługą `jsonMode: true` (`response_format: { type: 'json_object' }`) i automatycznym fallbackiem z `llama-3.3-70b-versatile` na `llama-3.1-8b-instant`.
+- `streamGroqChatCompletion(options, callbacks)`: strumieniowe wywołanie SSE (`stream: true`) z watchdogiem pierwszego tokenu (`9s`) i kolejnych chunków (`8s`).
+- `transcribeAudioWithGroqWhisper({ apiKey, audioBuffer, mimeType })`: buduje natywny `FormData` z plikiem `speech.wav`, wywołuje `whisper-large-v3-turbo` (`verbose_json`), odrzuca segmenty szumu (`avg_no_speech_prob > 0.78`) oraz znane halucynacje napisów (`SUBTITLE_HALLUCINATION_PATTERNS`).
+
+#### `server/buddy/model-quota.ts` — Centralny Rejestr Modeli, Limitów 429 i Narzędzi Gemini
+- `DEFAULT_PRIMARY_MODEL` = `'gemini-3.1-flash-lite'`, `DEFAULT_FALLBACK_MODEL` = `'gemini-3.8-flash'`.
+- `DEFAULT_GEMINI_MODELS`: domyślna lista zdrowych modeli czatowych.
+- `RETIRED_MODEL_MAP`: mapa przekierowująca wycofane modele (`gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*`, `gemini-3.5-transcribe`) na aktualne odpowiedniki.
+- `normalizeGeminiModel(model, fallback)`: oczyszcza nazwę modelu (usuwa prefiks `models/`) i podmienia wycofane modele.
+- `isSupportedChatModel(rawName)`: zwraca `true` wyłącznie dla aktualnych modeli konwersacyjnych Gemini (odrzuca `2.5/2.0/1.5`, `image`, `tts`, `embedding`, `aqa`, `veo`, `imagen`, `lyria`, `audio`, `robotics`, `computer-use`, `deep-research`, `transcribe`, `live`, `omni`, `nano-banana`).
+- `createGeminiClient(apiKey)`: tworzy instancję `new GoogleGenAI({ apiKey })`.
+- `sanitizeModelConfig(modelName, config)`: dopasowuje `thinkingConfig` do generacji modelu (dla serii `gemini-3*` i `gemini-4*` konwertuje `thinkingBudget: 0` na `ThinkingLevel.MINIMAL` lub `ThinkingLevel.LOW`).
+- `safeParseJson(rawText, fallback)`: bezpiecznie wyciąga i parsuje obiekt JSON z odpowiedzi modelu (usuwa znaczniki ` ```json `).
+- `withTimeout(promise, ms, label)`: opakowuje dowolny Promise w twardy limit czasu z `clearTimeout`.
+- `isQuotaOrRateLimitError(err)` / `isDailyQuotaExhaustedError(err)` / `isModelNotFoundError(err)`: klasyfikatory błędów `429` i `404`.
+- `recordModelError(apiKey, modelName, err)`: nakłada blokadę czasową (cooldown: **30 minut** dla dziennego limitu `429 PerDay` oraz `404`; **60 sekund** dla chwilowego limitu RPM `429`) przypisaną do skrótu klucza API (`getKeyFingerprint`).
+- `buildHealthyModelChain(apiKey, candidates)`: filtruje duplikaty, normalizuje nazwy i zwraca listę modeli niebędących na cooldownie.
+
+#### `server/buddy/buddy.word-recovery.ts` — Silnik Gentle Word Recovery (PL → EN)
+- `COMMON_POLISH_TO_ENGLISH_DICTIONARY`: wbudowany słownik 230+ najczęstszych polskich słów z naturalnymi odpowiednikami angielskimi.
+- `stripPolishDiacritics(input)`: zamienia `ą, ć, ę, ł, ń, ó, ś, ź, ż` na `a, c, e, l, n, o, s, z, z`.
+- `getFullDictionary()`: łączy na starcie słownik 230+ słów z bazą 650 zwrotów (`ALL_PHRASES` z `src/data/index.ts`) i tworzy zoptymalizowany indeks O(1) (`EXACT_SINGLE_WORD_MAP` oraz `MULTI_WORD_ENTRIES`).
+- `detectPolishWordsInUserMessage(userMessage)` i `extractRecoveredWordPairs(userMessage, buddyReply)`: szybka ekstrakcja słownikowa i kontekstowa.
+- `detectPolishWordsWithAI({ userMessage, apiKey, primaryModel, fallbackModel, groqApiKey, aiProvider })`: równoległy detektor AI, który przy aktywnym kluczu Groq używa ultraszybkiego modelu **`llama-3.1-8b-instant`** (~120 ms, `jsonMode: true`), a wpp. `gemini-3.1-flash-lite` (`ThinkingLevel.MINIMAL`).
+
+#### `server/buddy/buddy.prompt.ts` — Dwuwarstwowy Builder Promptu
+- `formatCompactMemory(memory)`: kompresuje pamięć `BuddyMemory` do kilku zwięzłych linijek.
+- `buildBuddyPrompt(settings, memory, scenarioContext)`: łączy `server/prompts/buddy.system.txt` (lub `settings.customPrompt`) z instrukcją osobowości z `PERSONALITY_PROMPTS`, blokiem `# ACTIVE USER CONFIGURATION`, `# ACTIVE SCENARIO / ROLEPLAY CONTEXT` (w tym regułami egzaminatora dla `mode === 'exam_simulation'`) oraz `# USER MEMORY`.
+
+#### `server/buddy/buddy.service.ts` — Hybrydowy Silnik Konwersacji na Żywo (Groq LPU ↔ Gemini)
+- `buildNormalizedContents(history, message)`: przycina historię do ostatnich 10 wiadomości i scala sąsiadujące wiadomości tej samej roli.
+- `generateBuddyReply(...)` i `streamBuddyReply(..., callbacks)`: obsługują dwukierunkowy failover pomiędzy Groq LPU (`llama-3.3-70b-versatile`) a Google Gemini (`buildHealthyModelChain`) oraz równoległą ekstrakcję słów PL→EN (`extractRecoveredWordPairs` + `detectPolishWordsWithAI`).
+
+#### `server/buddy/buddy.analyst.ts` — Asynchroniczny Language Analyst
+- `analyzeBuddyConversation(...)`: wywoływany po zakończeniu sesji; analizuje cały transkrypt rozmowy (przez Groq LPU `jsonMode` lub Gemini `ANALYST_SCHEMA`), kategoryzuje błędy (`grammar`, `vocabulary`, `collocation`, `style`), generuje polskie wyjaśnienia i łączy wynik z wykrytymi w transkrypcie parami słów PL→EN.
+
+---
+
+### 4.2. Moduły Frontendowe (`src/*`)
+
+#### `src/App.tsx` — Główny Kontener Stanu i Koordynator Przepływów
+- **Zarządzane stany:** `activeTab`, `activeScenario`, `chatMessages` (utrwalane w `sessionStorage`), `buddySettings` (`useBuddySettings`), `buddyMemory` (`useBuddyMemory`), `preferences` (z синхronizacją `fluent_buddy_api_key` i `fluent_buddy_groq_api_key`), `stats`, `phrases` (650+ zwrotów), `scenarios`, `topics`, `sessions`, `selectedSessionId`.
+- **Kluczowe handlery:**
+  - `updatePreferences` / `handleUpdateBuddySettings` / `handleResetBuddySettings`: dwukierunkowa synchronizacja między `preferences` a `buddySettings`.
+  - `handleAddPhrase` / `handleSavePhraseFromChat` / `handleSavePhraseFromReport`: ujednolicony zapis zwrotu do słownika z ustawieniem `nextReviewAt = dzisiaj`.
+  - `handlePracticePhraseSuccess(phraseId, englishPhrase)`: zwiększa `correctUses`, wylicza kolejny interwał SRS (`1 → 3 → 7 → 14 → 30 dni`) oraz awansuje słowo w `BuddyMemory`.
+  - `handleSyncRecoveredWords(pairs)`: zapisuje polskie słowa wyłapane w rozmowie z AI Buddy jednocześnie w `BuddyMemory` i na górze listy `My Phrasebook` (`nextReviewAt = dzisiaj`).
+  - `handleStartScenarioSession` / `handleStartExamSimulation` / `handleStartCustomTopicSession` / `handleStartMistakeDrill`: czyści okno czatu, ustawia `activeScenario` (dla egzaminu z `mode: 'exam_simulation'` i `examConfig`) z `autoStartGreeting: true` i przełącza na zakładkę `buddy`.
+  - `handleExportBackup` / `handleImportBackup`: eksportuje i importuje pełną kopię zapasową JSON (`version: 3`, z celowym wykluczeniem `apiKey` oraz `groqApiKey` ze względów bezpieczeństwa).
+
+#### `src/services/analysis.ts` — Silnik Oceniania Egzaminacyjnego, IELTS Band (4.0–9.0) i Radaru Bogactwa Słownictwa CEFR
+- `EXAMINER_SCORING_CONFIG`: konfiguracja dla trybów `low` (próg zdania 60 pkt), `medium` (70 pkt, standard B1/B2 FCE) oraz `high` (80 pkt, rygor C1 IELTS/CAE).
+- `analyzeSessionMessages(messages, examinerLevel, externalMistakes)`: wylicza `overallScore (0–100)`, `avgWpm`, `avgConfidence` oraz `fluencyMarkersDetected`.
+- `analyzeLexicalAndExamProfile(messages, mistakes, avgWpm, avgConfidence)` (**Filar 4 i Filar 5**):
+  - Klasyfikuje każde wypowiedziane przez użytkownika angielskie słowo do jednego z 4 poziomów leksykalnych CEFR (**`A1`**, **`A2`**, **`B1`**, **`B2+`**) i wylicza rozkład procentowy (`cefrDistribution`), różnorodność leksykalną (`lexicalDiversityPercent = uniqueWords / totalWords`) oraz dominujący poziom słownictwa (`lexicalLevelBadge`).
+  - Wykrywa nadużywane proste słowa poziomu A1 (`OVERUSED_A1_UPGRADES`: *good, bad, very, big, important, happy, think, like, thing, problem, many, hard*) i podpowiada dla nich naturalne zamienniki poziomu B1/B2+ z przyciskiem dodania jednym kliknięciem do **Moich Zwrotów**.
+  - Oblicza oficjalny 4-kryteriowy arkusz egzaminacyjny (`examCriteria`: **Fluency & Coherence**, **Lexical Resource**, **Grammatical Range & Accuracy**, **Pronunciation & Intelligibility**) w skali `0–100%` oraz przelicza go na wynik **IELTS Speaking Band (`4.0` – `9.0` co `0.5`)** i poziom CEFR (`A1`–`C1+`).
+
+#### `src/views/AiBuddyView.tsx` — Ekran Rozmowy z AI Buddy
+- Obsługuje 3 tryby wejścia (Mikrofon `VoiceCaptureSession` 16 kHz WAV, Tryb Hands-Free z buforem anty-echo 550 ms, Klawiatura tekstowa).
+- Wyświetla:
+  - Odznakę **`⚡ Groq LPU Turbo`** przy awatarze oraz szybki przełącznik silnika (`Auto Hybrid` / `Groq LPU` / `Gemini`) w szufladzie *Konfiguruj*.
+  - **Symulator Egzaminu Ustnego na Czas (`exam_simulation`):** żywy licznik odliczający czas (`⏱ MM:SS` z przyciskiem Pauza/Wznów) oraz kartę egzaminacyjną (**Cue Card**) z listą punktów i docelowych zwrotów.
+  - **Mikro-Drill „🎙️ Powtórz” (Say It Right)** na zielonej karcie **„Chodziło Ci o...”**: pozwala jednym kliknięciem wymówić na głos każde odzyskane angielskie słowo przed kontynuacją rozmowy, weryfikuje wymowę i pokazuje wynik `%`.
+
+#### `src/views/PhrasebookView.tsx` — Widok Moje Zwroty (650+ Zwrotów, SRS, 3-Kolorowy Trener Wymowy i Tryb „🎧 Shadowing”)
+- Zawiera przełącznik **„Ukryj angielski zwrot”** (Active Recall), 3-kolorowy test wymowy (`evaluatePronunciationAttempt` F1+LCS) oraz przycisk **„🎧 Shadowing”** (**Filar 3**):
+  - Kliknięcie **„🎧 Shadowing”** najpierw odtwarza wzorzec lektora TTS, a ułamek sekundy po jego zakończeniu automatycznie otwiera mikrofon.
+  - Po nagraniu wylicza **Shadowing — Rytm i Tempo WPM**: porównuje tempo użytkownika (`userWpm`) z docelowym tempem native speakera (`targetNativeWpm = 125 WPM`) i rysuje wizualny pasek zgodności rytmu (`rhythmMatchPercent 0–100%`).
+
+#### `src/views/ScenariosView.tsx` — Symulator Egzaminu Ustnego na Czas & 40 Scenariuszy Ról
+- Zawiera górną sekcję **„Symulator Egzaminu Ustnego i Rekrutacji na Czas”** (**Filar 4**) z 3 gotowymi egzaminami:
+  1. **IELTS Speaking Part 2 & 3 (Cue Card — 3:00 min)**
+  2. **Cambridge B2 First — FCE Speaking (2:30 min)**
+  3. **International Job Interview — STAR Method (4:00 min)**
+- Poniżej wyświetla 40 scenariuszy konwersacyjnych (po 10 na poziom `A1`–`B2`) z dymkami tłumaczeń zwrotów i auto-startem.
+
+#### `src/views/DailyPracticeView.tsx` — 5-Krokowy Trening Dzienny + Personal Memory Power Drill
+- W krokach 1–3 prowadzi rozgrzewkę wymowy, a w krokach 4–5 trening budowania własnych zdań ze zwrotem + niebieską kartę **„Power Drill z Twoich rozmów z AI Buddy”** (**Filar 2**), która wyświetla osobiste słowa PL→EN (`buddyMemory.wordReplacements`) i błędy gramatyczne (`buddyMemory.recurringMistakes`) użytkownika jako bonusowe wyzwanie.
+
+---
+
+## 5. Schemat Przechowywania Danych (`localStorage`, `sessionStorage`, Backup JSON v3)
+
+| Klucz Storage | Typ Storage | Zarządzany przez | Opis zawartości |
+| :--- | :--- | :--- | :--- |
+| `fluent-buddy-settings-v1` | `localStorage` | `useBuddySettings.ts` / `buddyStorage.ts` | Obiekt `BuddySettings`: `cefrLevel`, `correctionMode` (`off`\|`soft`\|`balanced`\|`strict`), `personality`, `wordRecoveryEnabled`, `memoryEnabled`, `analysisEnabled`, `englishVariant`, `customPrompt`, `useCustomPrompt`. |
+| `fluent-buddy-memory-v1` | `localStorage` | `useBuddyMemory.ts` / `buddyStorage.ts` | Obiekt `BuddyMemory`: `interests` (string[]), `recurringMistakes`, `wordReplacements` (pary PL→EN z `frequency` i `mastery`), `sessionSummaries`, `cefrProgressNote`, `lastUpdated`. |
+| `fluent_buddy_preferences` | `localStorage` | `App.tsx` / `storage.ts` | Obiekt `UserPreferences`: `name`, `level`, `dailyGoalMinutes`, `accent`, `correctionIntensity`, `personality`, `examinerLevel`, `examinerThresholds`, `darkMode`, `uiLanguage` (`pl`\|`en`), `completedScenarioIds`, `apiKey`, `primaryModel`, `fallbackModel`, `aiProvider` (`auto`\|`groq`\|`gemini`), `groqApiKey`, `groqModel`, `silenceTimeoutSeconds` (`1.0–6.0`), `speechRate`, `speechPitch`, `selectedVoiceURI`. |
+| `fluent_buddy_api_key` | `localStorage` | `App.tsx` / `SettingsView.tsx` / `buddyApi.ts` | Czysty ciąg znaków klucza Google Gemini API użytkownika (synchronizowany z `preferences.apiKey`, pomijany w eksporcie JSON). |
+| `fluent_buddy_groq_api_key` | `localStorage` | `App.tsx` / `SettingsView.tsx` / `buddyApi.ts` | Czysty ciąg znaków darmowego klucza Groq LPU API (`gsk_...`, synchronizowany z `preferences.groqApiKey`, pomijany w eksporcie JSON). |
+| `fluent_buddy_phrases` | `localStorage` | `App.tsx` | Tablica `PhraseItem[]` (650 wbudowanych zwrotów + własne zwroty użytkownika + słowa PL→EN z rozmów i raportów) wraz z polami SRS (`status`, `correctUses`, `srsIntervalDays`, `nextReviewAt`, `lastPracticedAt`). |
+| `fluent_buddy_stats` | `localStorage` | `App.tsx` | Obiekt `DailyStats`: `streakDays`, `minutesToday`, `phrasesMastered`, `conversationsCompleted`, `confidenceScore`, `lastActiveDate` (`YYYY-MM-DD`). |
+| `fluent_buddy_topics` | `localStorage` | `App.tsx` | Tablica `CustomTopicItem[]` wygenerowanych przez AI własnych tematów rozmów. |
+| `fluent_buddy_sessions` | `localStorage` | `App.tsx` | Tablica `ConversationSession[]` z pełnymi raportami, transkryptami i wynikami Language Analyst. |
+| `fluent_buddy_scenarios` | `localStorage` | `App.tsx` | Tablica 40 scenariuszy konwersacyjnych `ScenarioItem[]` (po 10 na poziom `A1`, `A2`, `B1`, `B2`). |
+| `fluent_buddy_hide_english` | `localStorage` | `PhrasebookView.tsx` | Flaga `"1"` / `"0"` stanu suwaka *„Ukryj angielski zwrot”* w Moich Zwrotach. |
+| `fluent_buddy_active_chat` | `sessionStorage` | `App.tsx` | Tablica ostatnich 50 wiadomości `ConversationMessage[]` bieżącej rozmowy z AI Buddy (chroni czat przy przełączaniu zakładek). |
+
+---
+
+## 6. Specyfikacja Kluczowych Algorytmów (Audio VAD, SRS, Ocena Wymowy F1+LCS, Shadowing WPM, IELTS Band & Radar CEFR)
+
+### 6.1. Algorytm Spaced Repetition System (SRS) — `src/utils/storage.ts`
+- **Drabina interwałów (`SRS_INTERVAL_LADDER`):** `[1, 3, 7, 14, 30]` dni.
+- Po każdym poprawnym ćwiczeniu wymowy, shadowingu, mikro-drillu „Say It Right” lub użyciu zwrotu w zdaniu (`handlePracticePhraseSuccess`):
+  1. `correctUses` rośnie o `+1`.
+  2. Status fiszki awansuje: `correctUses >= 5` → `'Mastered'`, `correctUses >= 2` → `'Familiar'`, wpp. `'Learning'`.
+  3. `computeNextSrsState(currentIntervalDays)` przesuwa interwał na kolejny stopień drabiny i ustawia `nextReviewAt = dzisiaj + nextIntervalDays` (w formacie `YYYY-MM-DD`).
+
+### 6.2. Algorytm 3-Kolorowej Oceny Wymowy (F1 + LCS + Rozwijanie Skrótów) — `src/views/PhrasebookView.tsx`
+1. **Normalizacja i ekspansja skrótów (`expandContractions`):** Zamienia tekst na małe litery, usuwa interpunkcję i rozwija 35 angielskich skrótów (`I'm` → `i am`, `won't` → `will not`, itd.).
+2. **Obliczenie pokrycia i szyku słów:** `recall`, `precision`, `f1Ratio = (2 * recall * precision) / (recall + precision)` oraz `orderRatio = computeLcsLength(targetWords, spokenWords) / targetWords.length`.
+3. **Przypisanie koloru wg `StrictnessThresholdConfig`:** `green` (`passed = true`), `yellow` (`Blisko`), `red` (`Do poprawy`).
+
+### 6.3. Algorytm Paska Rytmu i Tempa w Trybie „🎧 Shadowing” — `src/views/PhrasebookView.tsx`
+1. Po odtworzeniu wzorca TTS użytkownik powtarza zwrot do mikrofonu, a czas trwania wypowiedzi mierzony jest jako `durationSec = Math.max(0.8, (performance.now() - speechStartedAt) / 1000)`.
+2. Wyliczane jest tempo użytkownika: `userWpm = Math.round((spokenWordsCount / durationSec) * 60)` (w przedziale `40–240 WPM`) i porównywane z wzorcowym tempem native speakera `targetNativeWpm = 125 WPM`.
+3. Zgodność rytmu wyliczana jest ze wzoru: `rhythmMatchPercent = Math.max(20, Math.min(100, Math.round(100 - (Math.abs(userWpm - targetNativeWpm) / targetNativeWpm) * 85)))`.
+
+### 6.4. Algorytm Radaru Bogactwa Słownictwa CEFR i 4-Kryteriowej Oceny IELTS Band (4.0–9.0) — `src/services/analysis.ts`
+1. **Radar Bogactwa Słownictwa CEFR (`classifyWordCefr`):**
+   - Tokenizuje wszystkie wypowiedzi użytkownika (`messages.filter(m => m.role === 'user')`).
+   - Każde słowo klasyfikuje do koszyka **`B2+`** (lista `B2_PLUS_VOCABULARY` lub słowa `>= 9` liter), **`B1`** (lista `B1_VOCABULARY` lub słowa `7–8` liter), **`A2`** (lista `A2_VOCABULARY` lub słowa `5–6` liter spoza listy A1) albo **`A1`** (podstawowe słowa funkcyjne i słownik `BASIC_A1_WORDS`).
+   - Wylicza procentowy udział każdego poziomu (`a1Percent`, `a2Percent`, `b1Percent`, `b2PlusPercent`) oraz wskaźnik różnorodności słownictwa `lexicalDiversityPercent = Math.round((uniqueWords.size / totalWords) * 100)`.
+2. **Detektor Nadużywanych Prostych Słów A1 (`overusedBasicWords`):**
+   - Zlicza wystąpienia 12 najczęstszych podstawowych słów A1 (`good`, `bad`, `very`, `big`, `important`, `happy`, `think`, `like`, `thing`, `problem`, `many`, `hard`) i zwraca dla nich gotowe zamienniki poziomu B1/B2+ z przykładowym zdaniem.
+3. **4-Kryteriowy Arkusz Egzaminacyjny i IELTS Band (`4.0` – `9.0`):**
+   - **Fluency & Coherence (`0–100`):** funkcja tempa `avgWpm` (optymalnie `105–155 WPM`), liczby użytych łączników dyskursu (`Fluency Markers`) oraz średniej długości wypowiedzi.
+   - **Lexical Resource (`0–100`):** funkcja udziału słownictwa `B1 + B2+`, różnorodności leksykalnej (`lexicalDiversityPercent`) minus kary za błędy `vocabulary`/`collocation`.
+   - **Grammatical Range & Accuracy (`0–100`):** bazowe `86 pkt` minus ważone kary za błędy `grammar` i `style` plus bonus za zdania złożone.
+   - **Pronunciation & Intelligibility (`0–100`):** funkcja `avgConfidence` (SNR / STT Confidence).
+   - Średnia z 4 kryteriów (`avgCriteria`) jest przeliczana na oficjalny wynik **IELTS Speaking Band** w krokach co `0.5` (`Math.round((4.0 + ((avgCriteria - 35) / 60) * 5.0) * 2) / 2`, w zakresie `4.0–9.0`) oraz odpowiadający mu poziom CEFR (`A2` → `B1` → `B2` → `C1` → `C1+`).
+
+---
+
+## 7. Plan Aplikacji i Mapa Rozwoju Kolejnych Funkcji (Application Blueprint & Roadmap)
+
+### 7.1. Status Zrealizowanych Modułów (Etapy 1–19 — 100% UKOŃCZONE)
+- [x] **Moduł 1:** Responsywny interfejs Mobile-First + Dark Mode + Dwujęzyczność (`PL` / `EN`) + **Studio Wyglądu (`AppearanceSettingsCard.tsx`)** z 7 skórkami, własnymi kolorami RGB/HEX, suwakami czcionek i ukrywaniem modułów.
+- [x] **Moduł 2:** Czat AI Buddy ze streamingiem SSE, kolejką TTS zdanie po zdaniu, czystym nagrywaniem 16 kHz WAV + VAD, suwakiem ciszy `1,0s–6,0s`, przyciskiem **Mikrofon na stałe**, klikalnymi słowami do powtórek i tłumaczem dymków.
+- [x] **Moduł 3:** Silnik Gentle Word Recovery (słownik 230+ słów + 890 zwrotów + równoległy detektor AI Groq 8B / Gemini) z kartą „Chodziło Ci o...”, mikro-drillem głosowym **„🎙️ Powtórz” (Say It Right)** i automatycznym zapisem do SRS.
+- [x] **Moduł 4:** Hybrydowy silnik AI **Groq LPU („Voice Turbo”: `whisper-large-v3-turbo` + `llama-3.3-70b-versatile`) ↔ Google Gemini** z centralnym rejestrem limitów 429 (`server/buddy/model-quota.ts`) i dwukierunkowym failoverem.
+- [x] **Moduł 5:** Rozbudowana baza **890 zwrotów** (`A1`–`B2` + obsługa `C1`/`C2`) w 6 kategoriach z systemem SRS, trybem **„🎧 Shadowing” (Rytm i Tempo WPM)**, trybem **„⚡ Fast-Talk”** (`POST /api/buddy/fast-talk-evaluate`) ze stałym mikrofonem, trybem „Ukryj angielski zwrot”, nagrywaniem własnego głosu i 3-kolorowym edytorem widełek rygoru.
+- [x] **Moduł 6:** **Symulator Egzaminu Ustnego i Rekrutacji na Czas** (IELTS Speaking Part 2 & 3, Cambridge B2 First FCE, Job Interview STAR z żywym zegarem i Cue Card) + 40 Scenariuszy ról + Generator AI Własnych Tematów + Trening Błędów (`mistake_drill`) + **Personal Memory Power Drill** w Treningu Dziennym.
+- [x] **Moduł 7:** Asynchroniczny Language Analyst po sesji, **Arkusz Oceny Egzaminacyjnej (IELTS Band 4.0–9.0 w 4 kryteriach)**, **Radar Bogactwa Słownictwa CEFR (`A1`→`B2+`) z detektorem nadużywanych słów A1**, interaktywny transkrypt z filtrami błędów oraz wykresy trendów SVG.
+- [x] **Moduł 8:** Pełna kopia zapasowa Eksport/Import JSON (`version: 3`), Eksport fiszek do CSV (Anki) oraz pełny backup archiwum `.tar.gz` (`/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`).
+- [x] **Moduł 9 (Etap 19 — 6 Filarów Szybkiego Przyswajania Mowy przy Minimalnym Wysiłku z przełącznikami ON/OFF w Ustawieniach):**
+  1. **Filar 1 (`enablePillar1AudioCoach`):** Tryb **„🎧 Słuchawki w Kieszeni” (Hands-Free Audio Coach — Styl Pimsleur)** w `HandsFreeAudioCoachModal.tsx`.
+  2. **Filar 2 (`enablePillar2PatternDrill`):** Metoda **„🧩 Klocków Lego — 3 Warianty” (Pattern Chunking — Styl Glossika / Speak.com)** w `PhraseLowFrictionDrawer.tsx` i `lowFrictionEngine.ts`.
+  3. **Filar 3 (`enablePillar3IntraSessionRecall`):** Algorytm **„🔄 Pętla 5-25-120” (Ultra-Short Intra-Session Spaced Recall)** w `FastTalkChallenge.tsx` i `HandsFreeAudioCoachModal.tsx`.
+  4. **Filar 4 (`enablePillar4PreChatPriming`):** **„🔥 Misja 3 Zwrotów w Czacie z AI Buddy” (Pre-Chat Priming & Active Production Transfer)** w `AiBuddyView.tsx`, `buddy.prompt.ts` (`mode === 'srs_priming'`) i `App.tsx`.
+  5. **Filar 5 (`enablePillar5Espresso90s`):** **„⚡ Espresso 90 sekund” (1-Kliknięciowy Sprint Głosowy na Dashboardzie)** w `DashboardView.tsx`, `DailyPracticeView.tsx` i `FastTalkChallenge.tsx`.
+  6. **Filar 6 (`enablePillar6MemoryHooks`):** **„🧠 Kotwica Pamięciowa AI, Rytm Oddechowy & Pułapka Polaka”** w `PhraseLowFrictionDrawer.tsx` oraz endpoint `POST /api/buddy/phrase-memory-hook`.
+
+### 7.2. Plan Kolejnych Rozszerzeń (Gotowe Punkty Wpięcia w Architekturze)
+Jeśli w przyszłości użytkownik poprosi o dalszą rozbudowę, architektura jest przygotowana pod następny etap:
+1. **Opcjonalna Synchronizacja Chmurowa (Firebase Firestore + Auth):**
+   - *Punkt wpięcia:* Zastąpienie lub uzupełnienie wywołań `saveStorage()` / `loadStorage()` w `src/App.tsx` oraz `src/services/buddyStorage.ts` synchronizacją z kolekcją użytkownika w Firestore przy zachowaniu `localStorage` jako szybkiego cache offline.
+

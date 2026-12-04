@@ -1,0 +1,166 @@
+{
+  "version": "3.21.6",
+  "buildNumber": 3260,
+  "buildLabel": "041226-0846",
+  "builtAt": "2026-12-04T08:46:32.083Z",
+  "commitHash": "v3.21.6-041226-0846",
+  "githubRepo": "mateosai777/Fluent-Buddy",
+  "githubBranch": "main",
+  "files": [
+    {
+      "path": "FluentBuddy-Instalator-Samsung-S22.html",
+      "sha256": "103deab2609422d20bd138560a7d7a61e80bcc2119c625fc93e08c62af3d5201",
+      "size": 4505
+    },
+    {
+      "path": "FluentBuddy-Samsung-S22.apk.idsig",
+      "sha256": "1c74ac73b9096602c6b7208b01de36e95e684c5dc796be61ea5cc2c72fd57cb5",
+      "size": 30204
+    },
+    {
+      "path": "apple-touch-icon.png",
+      "sha256": "462c71ef4c8c707c6fa726c151167cb182670e09ec48a64f9118a795ffc151a7",
+      "size": 1844
+    },
+    {
+      "path": "assets/AnalyticsView-CkC0DXtN.js",
+      "sha256": "8da3448a026107404cf15affe734b7dbca1b1482912dc2640aa932480e4d22e1",
+      "size": 64407
+    },
+    {
+      "path": "assets/CustomTopicsView-CLHeIp20.js",
+      "sha256": "9b74cce454d0579a130ac2469610559e9a46d478032fb1a938c4cafa8de728fa",
+      "size": 12984
+    },
+    {
+      "path": "assets/ScenariosView-CTMFDPKw.js",
+      "sha256": "26ea3433df5c0ae2debd1920cc222429a643cd6fca62ab2316500de867494e4a",
+      "size": 25265
+    },
+    {
+      "path": "assets/SettingsView-B2ACznRa.js",
+      "sha256": "86186ba5aff7deaaa55e9986bb0f646b3ae1ddfedad1f317167c0ce661e4da4a",
+      "size": 195866
+    },
+    {
+      "path": "assets/aistudio/Paste_November_27__2026_-_11_50AM_b560fd97",
+      "sha256": "b560fd9745dc576990593a089a53612b85895d48b3d91ead23d284e26c0ff3d0",
+      "size": 27022
+    },
+    {
+      "path": "assets/aistudio/Screenshot_20261203_185300_FluentBuddy_cf733f23.jpg",
+      "sha256": "cf733f23c74a2b67ed9f279fa5a33b32060191df4860e607a99de065d3e95bf8",
+      "size": 584711
+    },
+    {
+      "path": "assets/aistudio/image_273ba865.png",
+      "sha256": "273ba865b90c962cf5c14895461bfd4db2c961ac7ba8879dfb405c78d5220058",
+      "size": 49994
+    },
+    {
+      "path": "assets/aistudio/image_5e09e928.png",
+      "sha256": "5e09e92857a64917ac4899203bae72e8e6c658ec9c1ae58c98b7e313f5b4ef55",
+      "size": 1698
+    },
+    {
+      "path": "assets/aistudio/image_8d9078e9.png",
+      "sha256": "8d9078e920a8bb6dd312c481d4591b39a69af0d30e9ce71821a675fbb0e45e07",
+      "size": 85671
+    },
+    {
+      "path": "assets/aistudio/image__1__5e09e928.png",
+      "sha256": "5e09e92857a64917ac4899203bae72e8e6c658ec9c1ae58c98b7e313f5b4ef55",
+      "size": 1698
+    },
+    {
+      "path": "assets/aistudio/image_a3f6b0c7.png",
+      "sha256": "a3f6b0c77d3cac3c96602b716a1601fe650bf21a8c66bf52b40943d3e7033170",
+      "size": 9001
+    },
+    {
+      "path": "assets/aistudio/image_c12272ef.png",
+      "sha256": "c12272efe68ea11bf6d41f1326acc61c0f256b6aefa4d1bb483fe07a4147fa82",
+      "size": 59041
+    },
+    {
+      "path": "assets/aistudio/image_d1ee9523.png",
+      "sha256": "d1ee95230e349512570f1227babbff42bc00677a1cfceea7ac809772dbb278a5",
+      "size": 71854
+    },
+    {
+      "path": "assets/circle-alert-DiEqLSYx.js",
+      "sha256": "c2ca26da6257763b3f9b803873932b244bc941766eb39810a18415969e6633e4",
+      "size": 240
+    },
+    {
+      "path": "assets/index-BM_3JAwo.css",
+      "sha256": "82725e6db1796f976e5ded9c37d3b6d46a7eca6e135d560cccb51e821658f9d4",
+      "size": 121672
+    },
+    {
+      "path": "assets/index-D_7LciWw.js",
+      "sha256": "751e74c20f7b995f893f9afd57234de27d26dfcc3fe9ea7c45ecb26770c96fa5",
+      "size": 1110705
+    },
+    {
+      "path": "icon.svg",
+      "sha256": "c632e143c1b4f171bacd185f0728a72705bd8f33f5e3f796d8e9a438e1ac9252",
+      "size": 480
+    },
+    {
+      "path": "index.html",
+      "sha256": "cb6e2e17f57052762c55741ac16cbf75df0b37e05f12b9a7f1d0188ea0f459d6",
+      "size": 1594
+    },
+    {
+      "path": "manifest.webmanifest",
+      "sha256": "fa067052dba331d260c75363e9db8ae239a72b5fa146eaa548b8179936fcc952",
+      "size": 1624
+    },
+    {
+      "path": "pwa-192x192.png",
+      "sha256": "3355b26929fc433b4e32b558f23aa5df7ec8b50b93e04c46560445632eaf1532",
+      "size": 2026
+    },
+    {
+      "path": "pwa-512x512.png",
+      "sha256": "bd4b5bf33fbf636c1863fed057608f89af8bc1ec94ebd9e91d44cb1f4aad4926",
+      "size": 8532
+    },
+    {
+      "path": "pwa-maskable-512x512.png",
+      "sha256": "c3e9986ce78fd08374bb7de48b33a2a8ef4d8e5bcd6b1653cc0427bd09fdfa6c",
+      "size": 8478
+    },
+    {
+      "path": "registerSW.js",
+      "sha256": "9742073ef7fc795e7673d98f272992843298426a0ffd8cb3507784df5143608b",
+      "size": 134
+    },
+    {
+      "path": "src/assets/images/avatar_alex_friendly_1795600143981.jpg",
+      "sha256": "df5f9acce5b3e33f5027d9dc4e56679db53ba5926bc22c7721cadd870cd8a7f1",
+      "size": 662254
+    },
+    {
+      "path": "src/assets/images/avatar_sarah_native_1795600143441.jpg",
+      "sha256": "2ffdc7dfbb2c5bb37239fbdc5e699f54f017b0e1901c727baa15426ed4e6bdc3",
+      "size": 697758
+    },
+    {
+      "path": "sw.js",
+      "sha256": "25e0f01018734acaa70b7d5608b55875c20a76012ef535afad6e6fbbdbfb34eb",
+      "size": 4148
+    },
+    {
+      "path": "twa-manifest.json",
+      "sha256": "4a15e9fec1030f9634102b1ae9ae94ea31f148959768964802fdf0b6fdd91fe9",
+      "size": 2697
+    },
+    {
+      "path": "workbox-7e5eb42b.js",
+      "sha256": "a70eee40811b30f8eecf7c64fcfb7cd7bba15943c1a63bf0d56036e0db323d04",
+      "size": 129442
+    }
+  ]
+}

@@ -1,0 +1,1273 @@
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import {
+  RefreshCw,
+  CheckCircle2,
+  AlertCircle,
+  GitBranch,
+  UploadCloud,
+  DownloadCloud,
+  RotateCcw,
+  ChevronDown,
+  ChevronUp,
+  FileCode
+} from 'lucide-react';
+import { useLanguage } from '../i18n/LanguageContext';
+import { isStandaloneAndroidApk } from '../utils/androidBridge';
+
+const DEFAULT_OTA_SERVER_URL =
+  'https://ais-dev-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
+const SHARED_OTA_SERVER_URL =
+  'https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
+
+export const BUNDLED_APP_VERSION = '3.21.6';
+
+const STORAGE_OTA_SNAPSHOT_KEY = 'fluent_buddy_ota_files_snapshot_v1';
+const STORAGE_OTA_COMMIT_KEY = 'fluent_buddy_ota_commit_v1';
+const STORAGE_GITHUB_CFG_KEY = 'fluent_buddy_github_update_cfg_v1';
+const STORAGE_INSTALLED_VER_KEY = 'fluent_buddy_installed_version';
+
+interface OtaStatusResponse {
+  version: string;
+  buildNumber: number;
+  builtAt: string;
+  trackedFilesCount: number;
+  git: {
+    initialized: boolean;
+    commitHash: string;
+    lastCommitMessage: string;
+    lastCommitDate: string;
+    branch: string;
+    remoteUrl: string;
+    changedFilesCount: number;
+  };
+  apk: {
+    exists: boolean;
+    sizeBytes: number;
+    updatedAt: string;
+  };
+}
+
+interface RemoteManifestResponse {
+  version?: string;
+  buildNumber?: number;
+  buildLabel?: string;
+  commitHash?: string;
+  files?: Array<{ path: string; sha256: string; size?: number }>;
+  _sourceLabel?: string;
+}
+
+function parseOwnerRepo(input: string): { owner: string; repo: string } | null {
+  const clean = input
+    .trim()
+    .replace(/^https?:\/\/github\.com\//i, '')
+    .replace(/^git@github\.com:/i, '')
+    .replace(/\.git$/i, '')
+    .replace(/^\/+|\/+$/g, '');
+  const parts = clean.split('/').filter(Boolean);
+  if (parts.length >= 2) {
+    return { owner: parts[0], repo: parts[1] };
+  }
+  return null;
+}
+
+function cleanVersionString(raw: string): string {
+  return String(raw || '')
+    .trim()
+    .replace(/^[vV]/, '')
+    .split(/[\s(-]/)[0];
+}
+
+export function compareVersions(v1: string, v2: string): number {
+  const c1 = cleanVersionString(v1);
+  const c2 = cleanVersionString(v2);
+  const parts1 = c1.split('.').map(n => parseInt(n, 10) || 0);
+  const parts2 = c2.split('.').map(n => parseInt(n, 10) || 0);
+  for (let i = 0; i < Math.max(parts1.length, parts2.length); i++) {
+    const n1 = parts1[i] || 0;
+    const n2 = parts2[i] || 0;
+    if (n1 > n2) return 1;
+    if (n1 < n2) return -1;
+  }
+  return 0;
+}
+
+function getEffectiveInstalledVersion(): string {
+  let highest = BUNDLED_APP_VERSION;
+  try {
+    const stored = cleanVersionString(localStorage.getItem(STORAGE_INSTALLED_VER_KEY) || '');
+    if (stored && compareVersions(stored, highest) > 0) {
+      highest = stored;
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    if (isStandaloneAndroidApk() && window.AndroidNativeApp?.getVersionName) {
+      const nativeVer = cleanVersionString(window.AndroidNativeApp.getVersionName() || '');
+      if (nativeVer && compareVersions(nativeVer, highest) > 0) {
+        highest = nativeVer;
+      }
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, highest);
+  } catch {
+    // ignore
+  }
+  return highest;
+}
+
+export const AppUpdateCard: React.FC = () => {
+  const { lang } = useLanguage();
+  const isEn = lang === 'en';
+
+  const [installedVersion, setInstalledVersion] = useState<string>(() =>
+    getEffectiveInstalledVersion()
+  );
+  const [statusData, setStatusData] = useState<OtaStatusResponse | null>(null);
+  const [remoteManifest, setRemoteManifest] = useState<RemoteManifestResponse | null>(null);
+  const [isUpdateAvailable, setIsUpdateAvailable] = useState<boolean>(false);
+  const [pendingUpdateFilesCount, setPendingUpdateFilesCount] = useState<number>(0);
+  const [isCheckingVersion, setIsCheckingVersion] = useState<boolean>(false);
+
+  const [githubRepo, setGithubRepo] = useState<string>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_GITHUB_CFG_KEY) || '{}');
+      return String(saved.repoUrl || 'mateosai777/Fluent-Buddy');
+    } catch {
+      return 'mateosai777/Fluent-Buddy';
+    }
+  });
+  const [githubBranch, setGithubBranch] = useState<string>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_GITHUB_CFG_KEY) || '{}');
+      return String(saved.branch || 'main');
+    } catch {
+      return 'main';
+    }
+  });
+  const [githubToken, setGithubToken] = useState<string>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_GITHUB_CFG_KEY) || '{}');
+      return String(saved.token || '');
+    } catch {
+      return '';
+    }
+  });
+
+  const [showGitHubConfig, setShowGitHubConfig] = useState(false);
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [isPushing, setIsPushing] = useState(false);
+  const [updateStepText, setUpdateStepText] = useState('');
+  const [updatedFilesList, setUpdatedFilesList] = useState<string[]>([]);
+  const [resultMessage, setResultMessage] = useState<{
+    type: 'success' | 'error' | 'info';
+    text: string;
+  } | null>(null);
+  const [restartCountdown, setRestartCountdown] = useState<number | null>(null);
+  const autoSyncedGitHubRef = useRef(false);
+
+  const persistGitHubConfig = (repoUrl: string, branch: string, token: string) => {
+    try {
+      localStorage.setItem(
+        STORAGE_GITHUB_CFG_KEY,
+        JSON.stringify({
+          repoUrl: repoUrl.trim(),
+          branch: branch.trim() || 'main',
+          token: token.trim()
+        })
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const evaluateUpdateAvailability = useCallback(
+    (
+      manifest: RemoteManifestResponse | null,
+      status: OtaStatusResponse | null,
+      showFeedbackBanner = false
+    ) => {
+      try {
+        const localVer = getEffectiveInstalledVersion();
+        setInstalledVersion(localVer);
+
+        const remoteFiles = Array.isArray(manifest?.files) ? manifest!.files! : [];
+        const remoteCommit = manifest?.commitHash || status?.git?.commitHash || '';
+        const candidateRemoteVer = cleanVersionString(
+          manifest?.version || status?.version || localVer
+        );
+
+        const versionComparison = candidateRemoteVer
+          ? compareVersions(candidateRemoteVer, localVer)
+          : 0;
+
+        // STRICT DOWNGRADE & SAME-VERSION GUARD:
+        // Only trigger an update when remote version is strictly newer (versionComparison > 0)
+        if (versionComparison <= 0) {
+          setIsUpdateAvailable(false);
+          setPendingUpdateFilesCount(0);
+          if (remoteFiles.length > 0 && versionComparison === 0) {
+            const freshSnapshot: Record<string, string> = {};
+            for (const f of remoteFiles) {
+              freshSnapshot[f.path] = f.sha256;
+            }
+            localStorage.setItem(STORAGE_OTA_SNAPSHOT_KEY, JSON.stringify(freshSnapshot));
+            if (remoteCommit) {
+              localStorage.setItem(STORAGE_OTA_COMMIT_KEY, remoteCommit);
+            }
+          }
+          if (showFeedbackBanner) {
+            const srcInfo = manifest?._sourceLabel ? ` (${manifest._sourceLabel})` : '';
+            setResultMessage({
+              type: 'success',
+              text: isEn
+                ? `Connected to GitHub${srcInfo}. Checked version: v${localVer} is the latest available version.`
+                : `Połączono z GitHub${srcInfo} i sprawdzono wersję: masz zainstalowaną najnowszą wersję v${localVer}. Brak nowych aktualizacji.`
+            });
+          }
+          return false;
+        }
+
+        // Remote version is strictly newer than installed version!
+        const storedSnapshotRaw = localStorage.getItem(STORAGE_OTA_SNAPSHOT_KEY);
+        const storedSnapshot: Record<string, string> = storedSnapshotRaw
+          ? JSON.parse(storedSnapshotRaw)
+          : {};
+
+        let diffCount = 0;
+        if (remoteFiles.length > 0) {
+          for (const f of remoteFiles) {
+            if (!storedSnapshot[f.path] || storedSnapshot[f.path] !== f.sha256) {
+              diffCount++;
+            }
+          }
+        }
+
+        const count = diffCount > 0 ? diffCount : remoteFiles.length || 1;
+        setIsUpdateAvailable(true);
+        setPendingUpdateFilesCount(count);
+        setRemoteManifest(manifest);
+
+        if (showFeedbackBanner) {
+          setResultMessage({
+            type: 'info',
+            text: isEn
+              ? `New version v${candidateRemoteVer} found on GitHub/Server (${count} files changed). Click "Update & Restart" to install.`
+              : `Wykryto nową wersję v${candidateRemoteVer} (zmienionych plików: ${count}). Kliknij przycisk „Aktualizuj i zrestartuj”, aby zainstalować.`
+          });
+        }
+        return true;
+      } catch {
+        setIsUpdateAvailable(false);
+        return false;
+      }
+    },
+    [isEn]
+  );
+
+  const arrayBufferToBase64 = (buffer: ArrayBuffer): string => {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    const chunkSize = 0x8000;
+    for (let i = 0; i < bytes.length; i += chunkSize) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+    }
+    return btoa(binary);
+  };
+
+  /**
+   * Direct GitHub REST API uploader (works from browser or Android phone APK)
+   */
+  const pushBundledFilesDirectlyToGitHubApi = useCallback(
+    async (
+      owner: string,
+      repo: string,
+      branch: string,
+      token: string,
+      silent = false
+    ): Promise<{ commitHash: string; pushedCount: number }> => {
+      if (!token) {
+        throw new Error(
+          'Aby wysłać pliki na GitHub (mateosai777/Fluent-Buddy), wklej swój Token GitHub PAT (zaczynający się od ghp_...).'
+        );
+      }
+
+      const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json'
+      };
+
+      const putGitHubFile = async (repoPath: string, base64Content: string, message: string) => {
+        const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${repoPath}`;
+        let existingSha: string | undefined;
+        try {
+          const getRes = await fetch(`${apiUrl}?ref=${encodeURIComponent(branch)}`, {
+            headers,
+            cache: 'no-store'
+          });
+          if (getRes.ok) {
+            const existing = await getRes.json();
+            if (existing && existing.sha) {
+              existingSha = existing.sha;
+            }
+          }
+        } catch {
+          // file does not exist yet
+        }
+
+        const bodyObj: Record<string, any> = {
+          message,
+          content: base64Content,
+          branch
+        };
+        if (existingSha) {
+          bodyObj.sha = existingSha;
+        }
+
+        const putRes = await fetch(apiUrl, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify(bodyObj)
+        });
+        if (!putRes.ok) {
+          const errData = await putRes.json().catch(() => ({}));
+          throw new Error(
+            errData.message || `GitHub API HTTP ${putRes.status} podczas wysyłania ${repoPath}`
+          );
+        }
+        return putRes.json();
+      };
+
+      const localManifestRes = await fetch('/ota-manifest.json', { cache: 'no-store' });
+      if (!localManifestRes.ok) {
+        throw new Error('Nie znaleziono lokalnego pliku ota-manifest.json.');
+      }
+      const manifestBuffer = await localManifestRes.arrayBuffer();
+      const manifestBase64 = arrayBufferToBase64(manifestBuffer);
+      const manifestJson = JSON.parse(new TextDecoder().decode(manifestBuffer));
+
+      const firstCommit = await putGitHubFile(
+        'public/ota-manifest.json',
+        manifestBase64,
+        `chore(ota): update public/ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION})`
+      );
+      await putGitHubFile(
+        'ota-manifest.json',
+        manifestBase64,
+        `chore(ota): update ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION})`
+      );
+
+      const files: Array<{ path: string; sha256: string }> = Array.isArray(manifestJson.files)
+        ? manifestJson.files
+        : [];
+
+      let pushedCount = 2;
+      for (const f of files) {
+        const cleanRel = f.path.replace(/^\/+/, '');
+        try {
+          const fileRes = await fetch(`/${cleanRel}`, { cache: 'no-store' });
+          if (!fileRes.ok) continue;
+          const buf = await fileRes.arrayBuffer();
+          const b64 = arrayBufferToBase64(buf);
+          if (!silent) {
+            setUpdateStepText(
+              `Wysyłanie na GitHub (${pushedCount}/${files.length + 2}): dist/${cleanRel}...`
+            );
+          }
+          await putGitHubFile(
+            `dist/${cleanRel}`,
+            b64,
+            `chore(ota): sync dist/${cleanRel} (v${manifestJson.version || BUNDLED_APP_VERSION})`
+          );
+          pushedCount++;
+        } catch {
+          // continue with remaining files
+        }
+      }
+
+      const commitSha = firstCommit?.commit?.sha
+        ? String(firstCommit.commit.sha).slice(0, 7)
+        : manifestJson.commitHash || 'github';
+      return { commitHash: commitSha, pushedCount };
+    },
+    []
+  );
+
+  /**
+   * Connects to GitHub and the release server, fetches both manifests,
+   * picks the newest valid version (never allowing an older GitHub commit like 3.21.0
+   * to mask or downgrade 3.21.6), and updates UI state.
+   */
+  const fetchUpdateStatus = useCallback(
+    async (showFeedbackBanner = false) => {
+      const isApk = isStandaloneAndroidApk();
+      const base = isApk ? DEFAULT_OTA_SERVER_URL : '';
+      let latestStatus: OtaStatusResponse | null = null;
+
+      try {
+        const localRes = await fetch('/ota-manifest.json?t=' + Date.now(), { cache: 'no-store' });
+        if (localRes.ok) {
+          const m = await localRes.json();
+          const mVer = cleanVersionString(m.version || BUNDLED_APP_VERSION);
+          const curVer = getEffectiveInstalledVersion();
+          if (mVer && compareVersions(mVer, curVer) > 0) {
+            localStorage.setItem(STORAGE_INSTALLED_VER_KEY, mVer);
+            setInstalledVersion(mVer);
+          }
+          latestStatus = {
+            version: getEffectiveInstalledVersion(),
+            buildNumber: m.buildNumber || 3260,
+            builtAt: m.builtAt || '',
+            trackedFilesCount: Array.isArray(m.files) ? m.files.length : 0,
+            git: {
+              initialized: true,
+              commitHash: m.commitHash || 'release',
+              lastCommitMessage: 'Zainstalowana wersja aplikacji',
+              lastCommitDate: m.builtAt || '',
+              branch: m.githubBranch || 'main',
+              remoteUrl: m.githubRepo || 'mateosai777/Fluent-Buddy',
+              changedFilesCount: 0
+            },
+            apk: { exists: true, sizeBytes: 1834172, updatedAt: m.builtAt || '' }
+          };
+        }
+      } catch {
+        // ignore
+      }
+
+      try {
+        const res = await fetch(`${base}/api/app-update/status?t=${Date.now()}`, {
+          cache: 'no-store'
+        });
+        if (res.ok) {
+          const data: OtaStatusResponse = await res.json();
+          if (!isApk) {
+            latestStatus = data;
+          } else if (latestStatus) {
+            latestStatus = {
+              ...latestStatus,
+              git: data.git || latestStatus.git,
+              apk: data.apk || latestStatus.apk
+            };
+          } else {
+            latestStatus = data;
+          }
+          if (data.git?.remoteUrl && !githubRepo) {
+            setGithubRepo(data.git.remoteUrl);
+          }
+          if (data.git?.branch && !githubBranch) {
+            setGithubBranch(data.git.branch);
+          }
+        }
+      } catch {
+        // ignore if offline
+      }
+
+      if (latestStatus) {
+        setStatusData(latestStatus);
+      }
+
+      // Check both GitHub raw manifest AND release server manifest, then pick whichever has the newest SemVer version!
+      let ghManifest: RemoteManifestResponse | null = null;
+      let serverManifest: RemoteManifestResponse | null = null;
+
+      const parsedGh = parseOwnerRepo(githubRepo) || {
+        owner: 'mateosai777',
+        repo: 'Fluent-Buddy'
+      };
+      const branch = githubBranch.trim() || 'main';
+
+      try {
+        const ghRes = await fetch(
+          `https://raw.githubusercontent.com/${parsedGh.owner}/${parsedGh.repo}/${branch}/public/ota-manifest.json?t=${Date.now()}`,
+          { cache: 'no-store' }
+        ).catch(() => null);
+        if (ghRes && ghRes.ok) {
+          ghManifest = await ghRes.json();
+          if (ghManifest) {
+            ghManifest._sourceLabel = `${parsedGh.owner}/${parsedGh.repo}@${branch}`;
+          }
+        } else {
+          const ghRootRes = await fetch(
+            `https://raw.githubusercontent.com/${parsedGh.owner}/${parsedGh.repo}/${branch}/ota-manifest.json?t=${Date.now()}`,
+            { cache: 'no-store' }
+          ).catch(() => null);
+          if (ghRootRes && ghRootRes.ok) {
+            ghManifest = await ghRootRes.json();
+            if (ghManifest) {
+              ghManifest._sourceLabel = `${parsedGh.owner}/${parsedGh.repo}@${branch}`;
+            }
+          }
+        }
+      } catch {
+        // ignore GitHub fetch errors
+      }
+
+      for (const candidateBase of isApk
+        ? [DEFAULT_OTA_SERVER_URL, SHARED_OTA_SERVER_URL]
+        : ['']) {
+        try {
+          const mRes = await fetch(`${candidateBase}/api/ota/manifest?t=${Date.now()}`, {
+            cache: 'no-store'
+          });
+          if (mRes.ok) {
+            const mData: RemoteManifestResponse = await mRes.json();
+            if (
+              !serverManifest ||
+              compareVersions(mData.version || '0.0.0', serverManifest.version || '0.0.0') > 0
+            ) {
+              serverManifest = {
+                ...mData,
+                _sourceLabel: 'Release Server OTA'
+              };
+            }
+          }
+        } catch {
+          // ignore
+        }
+      }
+
+      // If GitHub repo has an older version than the current web release and the user has a token configured,
+      // automatically sync the newest release to GitHub in the background!
+      if (
+        !isApk &&
+        githubToken.trim() &&
+        !autoSyncedGitHubRef.current &&
+        serverManifest?.version &&
+        (!ghManifest?.version ||
+          compareVersions(serverManifest.version, ghManifest.version) > 0)
+      ) {
+        autoSyncedGitHubRef.current = true;
+        fetch('/api/app-update/push-github', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            repoUrl: `${parsedGh.owner}/${parsedGh.repo}`,
+            branch,
+            token: githubToken.trim()
+          })
+        }).catch(() => {});
+      }
+
+      let bestManifest: RemoteManifestResponse | null = null;
+      if (ghManifest && serverManifest) {
+        const cmp = compareVersions(
+          ghManifest.version || '0.0.0',
+          serverManifest.version || '0.0.0'
+        );
+        bestManifest = cmp >= 0 ? ghManifest : serverManifest;
+      } else {
+        bestManifest = ghManifest || serverManifest;
+      }
+
+      evaluateUpdateAvailability(bestManifest, latestStatus, showFeedbackBanner);
+    },
+    [githubRepo, githubBranch, githubToken, evaluateUpdateAvailability]
+  );
+
+  useEffect(() => {
+    fetchUpdateStatus(false);
+  }, [fetchUpdateStatus]);
+
+  // Countdown timer to automatic application restart after update
+  useEffect(() => {
+    if (restartCountdown === null) return;
+    if (restartCountdown <= 0) {
+      triggerApplicationRestart();
+      return;
+    }
+    const timer = setTimeout(() => {
+      setRestartCountdown(prev => (prev !== null ? prev - 1 : null));
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [restartCountdown]);
+
+  const triggerApplicationRestart = async () => {
+    try {
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const r of regs) {
+          await r.update().catch(() => {});
+          await r.unregister().catch(() => {});
+        }
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          await caches.delete(k).catch(() => {});
+        }
+      }
+    } catch {
+      // ignore
+    }
+
+    if (isStandaloneAndroidApk() && window.AndroidNativeApp?.restartApp) {
+      window.AndroidNativeApp.restartApp();
+      return;
+    }
+
+    const url = new URL(window.location.href);
+    url.searchParams.set('updated', String(Date.now()));
+    window.location.replace(url.toString());
+  };
+
+  /**
+   * Clicking the Sync Icon Button ALWAYS connects to GitHub & Release Server
+   * to check if a newer version is available. If a newer version is found,
+   * it immediately triggers the update; otherwise it confirms the app is up to date.
+   */
+  const handleCheckGitHubVersionOrUpdate = async () => {
+    if (isUpdating || isCheckingVersion) return;
+
+    if (isUpdateAvailable) {
+      await handleOneClickUpdateAndRestart();
+      return;
+    }
+
+    setIsCheckingVersion(true);
+    setResultMessage(null);
+    const effectiveRepo = githubRepo.trim() || 'mateosai777/Fluent-Buddy';
+    const effectiveBranch = githubBranch.trim() || 'main';
+    persistGitHubConfig(effectiveRepo, effectiveBranch, githubToken);
+
+    setUpdateStepText(
+      isEn
+        ? `Connecting to GitHub (${effectiveRepo}@${effectiveBranch}) and checking version...`
+        : `Łączenie z GitHub (${effectiveRepo}@${effectiveBranch}) i sprawdzanie dostępności nowej wersji...`
+    );
+
+    try {
+      await fetchUpdateStatus(true);
+    } finally {
+      setIsCheckingVersion(false);
+      setUpdateStepText('');
+    }
+  };
+
+  /**
+   * Main 1-Click Update Button Handler:
+   * 1. Pulls latest files from GitHub (or live release server),
+   * 2. Verifies remote version is >= installedVersion (never downgrades to 3.21.0!),
+   * 3. Downloads and replaces changed files in browser cache / Android APK ota_www storage,
+   * 4. Automatically restarts the application.
+   */
+  const handleOneClickUpdateAndRestart = async () => {
+    if (isUpdating) return;
+    setIsUpdating(true);
+    setResultMessage(null);
+    setUpdatedFilesList([]);
+    const effectiveRepo = githubRepo.trim() || 'mateosai777/Fluent-Buddy';
+    const effectiveBranch = githubBranch.trim() || 'main';
+    if (!githubRepo.trim()) {
+      setGithubRepo(effectiveRepo);
+    }
+    persistGitHubConfig(effectiveRepo, effectiveBranch, githubToken);
+
+    const currentLocalVer = getEffectiveInstalledVersion();
+
+    try {
+      // Case A: Running inside compiled Android APK with Native OTA file engine
+      if (isStandaloneAndroidApk() && window.AndroidNativeApp?.performOtaUpdate) {
+        setUpdateStepText(
+          isEn
+            ? '1/3 Connecting to GitHub & checking version and SHA-256 hashes...'
+            : '1/3 Łączenie z GitHub, weryfikacja wersji i sprawdzanie sum kontrolnych SHA-256...'
+        );
+
+        const parsedGh = parseOwnerRepo(effectiveRepo) || {
+          owner: 'mateosai777',
+          repo: 'Fluent-Buddy'
+        };
+        const ghBaseUrl = `https://raw.githubusercontent.com/${parsedGh.owner}/${parsedGh.repo}/${effectiveBranch}`;
+
+        // Fetch both GitHub raw manifest and live server manifest to see which one actually has the newer version
+        let ghManifest: RemoteManifestResponse | null = null;
+        let srvManifest: RemoteManifestResponse | null = null;
+
+        try {
+          const r1 = await fetch(`${ghBaseUrl}/public/ota-manifest.json?t=${Date.now()}`, {
+            cache: 'no-store'
+          }).catch(() => null);
+          if (r1 && r1.ok) {
+            ghManifest = await r1.json();
+          } else {
+            const r2 = await fetch(`${ghBaseUrl}/ota-manifest.json?t=${Date.now()}`, {
+              cache: 'no-store'
+            }).catch(() => null);
+            if (r2 && r2.ok) {
+              ghManifest = await r2.json();
+            }
+          }
+        } catch {
+          // ignore
+        }
+
+        try {
+          const s1 = await fetch(`${DEFAULT_OTA_SERVER_URL}/api/ota/manifest?t=${Date.now()}`, {
+            cache: 'no-store'
+          }).catch(() => null);
+          if (s1 && s1.ok) {
+            srvManifest = await s1.json();
+          }
+        } catch {
+          // ignore
+        }
+
+        const ghVer = cleanVersionString(ghManifest?.version || '0.0.0');
+        const srvVer = cleanVersionString(srvManifest?.version || '0.0.0');
+        const useGitHub =
+          Boolean(ghManifest) && compareVersions(ghVer, srvVer) >= 0 && compareVersions(ghVer, currentLocalVer) >= 0;
+
+        const chosenManifest = useGitHub ? ghManifest : srvManifest || ghManifest;
+        const targetVer = cleanVersionString(chosenManifest?.version || currentLocalVer);
+
+        // STRICT DOWNGRADE GUARD BEFORE CALLING NATIVE JAVA OTA
+        if (compareVersions(targetVer, currentLocalVer) <= 0) {
+          setIsUpdateAvailable(false);
+          setPendingUpdateFilesCount(0);
+          setResultMessage({
+            type: 'success',
+            text: isEn
+              ? `Your application is already on the latest version (v${currentLocalVer}).`
+              : `Aplikacja jest już w najnowszej wersji (v${currentLocalVer}). Zabezpieczono przed nadpisaniem starszą wersją.`
+          });
+          return;
+        }
+
+        const otaSourceUrl = useGitHub ? ghBaseUrl : DEFAULT_OTA_SERVER_URL;
+
+        const otaRes = await new Promise<{
+          success: boolean;
+          version?: string;
+          commitHash?: string;
+          updatedCount?: number;
+          updatedFiles?: string[];
+          error?: string;
+        }>((resolve, reject) => {
+          const timeout = setTimeout(() => {
+            reject(
+              new Error(
+                isEn ? 'OTA update timed out.' : 'Przekroczono czas pobierania aktualizacji OTA.'
+              )
+            );
+          }, 30000);
+
+          window.__onAndroidOtaComplete = async res => {
+            clearTimeout(timeout);
+            if (res && res.success) {
+              if (res.commitHash) {
+                try {
+                  localStorage.setItem(STORAGE_OTA_COMMIT_KEY, res.commitHash);
+                } catch {
+                  // ignore
+                }
+              }
+              if (chosenManifest && Array.isArray(chosenManifest.files)) {
+                try {
+                  const snap: Record<string, string> = {};
+                  for (const f of chosenManifest.files) {
+                    snap[f.path] = f.sha256;
+                  }
+                  localStorage.setItem(STORAGE_OTA_SNAPSHOT_KEY, JSON.stringify(snap));
+                } catch {
+                  // ignore
+                }
+              }
+            }
+            resolve(res);
+          };
+
+          window.AndroidNativeApp?.performOtaUpdate?.(otaSourceUrl, useGitHub);
+        });
+
+        if (!otaRes.success) {
+          throw new Error(otaRes.error || 'Błąd aktualizacji OTA w APK');
+        }
+
+        const finalVersion = cleanVersionString(otaRes.version || targetVer || currentLocalVer);
+        const safeVersion =
+          compareVersions(finalVersion, currentLocalVer) >= 0 ? finalVersion : currentLocalVer;
+
+        const changed = Array.isArray(otaRes.updatedFiles) ? otaRes.updatedFiles : [];
+        localStorage.setItem(STORAGE_INSTALLED_VER_KEY, safeVersion);
+        setInstalledVersion(safeVersion);
+        setIsUpdateAvailable(false);
+        setPendingUpdateFilesCount(0);
+        setUpdatedFilesList(changed);
+        setResultMessage({
+          type: 'success',
+          text: isEn
+            ? `Updated to v${safeVersion} (${otaRes.commitHash || 'latest'}). Replaced ${changed.length} files. Restarting app...`
+            : `Zaktualizowano aplikację do v${safeVersion} (commit ${otaRes.commitHash || 'latest'}). Pobrano i podmieniono plików: ${changed.length}. Restartowanie aplikacji...`
+        });
+
+        setUpdateStepText(
+          isEn ? '3/3 Restarting application...' : '3/3 Wykonywanie restartu aplikacji...'
+        );
+        setRestartCountdown(2);
+        return;
+      }
+
+      // Case B: Running in Browser / WebAPK
+      setUpdateStepText(
+        isEn
+          ? '1/3 Fetching latest changes from GitHub & comparing file hashes...'
+          : '1/3 Pobieranie najnowszych plików z GitHub i porównywanie zmienionych plików...'
+      );
+
+      let previousSnapshot: Record<string, string> = {};
+      try {
+        previousSnapshot = JSON.parse(localStorage.getItem(STORAGE_OTA_SNAPSHOT_KEY) || '{}');
+      } catch {
+        previousSnapshot = {};
+      }
+
+      const res = await fetch('/api/app-update/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          repoUrl: effectiveRepo,
+          branch: effectiveBranch,
+          token: githubToken.trim(),
+          clientFiles: previousSnapshot
+        })
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Nie udało się pobrać aktualizacji.');
+      }
+
+      setUpdateStepText(
+        isEn
+          ? '2/3 Downloading and replacing modified files...'
+          : '2/3 Pobieranie i podmienianie zmienionych plików w pamięci aplikacji...'
+      );
+
+      const manifestFiles: Array<{ path: string; sha256: string }> = Array.isArray(
+        data.manifest?.files
+      )
+        ? data.manifest.files
+        : [];
+
+      const changedFiles: string[] = Array.isArray(data.updatedFiles) ? data.updatedFiles : [];
+
+      for (const relPath of changedFiles.slice(0, 25)) {
+        await fetch(`/${relPath.replace(/^\/+/, '')}?v=${Date.now()}`, {
+          cache: 'reload'
+        }).catch(() => {});
+      }
+
+      const nextSnapshot: Record<string, string> = {};
+      for (const f of manifestFiles) {
+        nextSnapshot[f.path] = f.sha256;
+      }
+      localStorage.setItem(STORAGE_OTA_SNAPSHOT_KEY, JSON.stringify(nextSnapshot));
+      if (data.commitHash) {
+        localStorage.setItem(STORAGE_OTA_COMMIT_KEY, String(data.commitHash));
+      }
+
+      const newVer = cleanVersionString(data.version || BUNDLED_APP_VERSION);
+      const safeVer = compareVersions(newVer, currentLocalVer) >= 0 ? newVer : currentLocalVer;
+      localStorage.setItem(STORAGE_INSTALLED_VER_KEY, safeVer);
+      setInstalledVersion(safeVer);
+
+      setIsUpdateAvailable(false);
+      setPendingUpdateFilesCount(0);
+      setUpdatedFilesList(changedFiles);
+      setResultMessage({
+        type: 'success',
+        text: isEn
+          ? `Update complete (v${safeVer}, commit ${data.commitHash}). Downloaded & replaced ${changedFiles.length} files (${data.totalTrackedFiles} verified). Restarting application...`
+          : `${data.message} Pobrano i podmieniono zmienionych plików: ${changedFiles.length} (zweryfikowano ${data.totalTrackedFiles} plików). Za chwilę nastąpi automatyczny restart aplikacji...`
+      });
+
+      setUpdateStepText(
+        isEn ? '3/3 Restarting application...' : '3/3 Wykonywanie restartu aplikacji...'
+      );
+      setRestartCountdown(2);
+    } catch (err: any) {
+      setResultMessage({
+        type: 'error',
+        text:
+          err?.message ||
+          (isEn
+            ? 'Could not complete update.'
+            : 'Wystąpił błąd podczas pobierania aktualizacji.')
+      });
+    } finally {
+      setIsUpdating(false);
+      setUpdateStepText('');
+    }
+  };
+
+  const handlePushToGitHub = async () => {
+    if (isPushing) return;
+    setIsPushing(true);
+    setResultMessage(null);
+    const effectiveRepo = githubRepo.trim() || 'mateosai777/Fluent-Buddy';
+    const effectiveBranch = githubBranch.trim() || 'main';
+    persistGitHubConfig(effectiveRepo, effectiveBranch, githubToken);
+
+    try {
+      if (isStandaloneAndroidApk()) {
+        const parsedGh = parseOwnerRepo(effectiveRepo) || {
+          owner: 'mateosai777',
+          repo: 'Fluent-Buddy'
+        };
+        const pushed = await pushBundledFilesDirectlyToGitHubApi(
+          parsedGh.owner,
+          parsedGh.repo,
+          effectiveBranch,
+          githubToken.trim()
+        );
+        setResultMessage({
+          type: 'success',
+          text: `Wysłano ${pushed.pushedCount} plików (v${installedVersion}) bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}).`
+        });
+        await fetchUpdateStatus(false);
+        return;
+      }
+
+      const res = await fetch('/api/app-update/push-github', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          repoUrl: effectiveRepo,
+          branch: effectiveBranch,
+          token: githubToken.trim()
+        })
+      });
+      const text = await res.text();
+      if (text.trim().startsWith('<')) {
+        const parsedGh = parseOwnerRepo(effectiveRepo) || {
+          owner: 'mateosai777',
+          repo: 'Fluent-Buddy'
+        };
+        const pushed = await pushBundledFilesDirectlyToGitHubApi(
+          parsedGh.owner,
+          parsedGh.repo,
+          effectiveBranch,
+          githubToken.trim()
+        );
+        setResultMessage({
+          type: 'success',
+          text: `Wysłano ${pushed.pushedCount} plików bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}).`
+        });
+        await fetchUpdateStatus(false);
+        return;
+      }
+      const data = JSON.parse(text);
+      setResultMessage({
+        type: data.pushedToGitHub ? 'success' : 'info',
+        text: data.message || 'Zsynchronizowano repozytorium Git.'
+      });
+      await fetchUpdateStatus(false);
+    } catch (err: any) {
+      setResultMessage({
+        type: 'error',
+        text: err?.message || 'Nie udało się wysłać zmian na GitHub.'
+      });
+    } finally {
+      setIsPushing(false);
+      setUpdateStepText('');
+    }
+  };
+
+  return (
+    <div
+      className={`bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border shadow-sm space-y-4 transition-all ${
+        isUpdateAvailable
+          ? 'border-emerald-400 dark:border-emerald-600 ring-2 ring-emerald-400/30'
+          : 'border-indigo-200/80 dark:border-indigo-900/60'
+      }`}
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          {/* Interactive Check / Update Icon Button — ALWAYS clickable to connect to GitHub and check version */}
+          <button
+            type="button"
+            onClick={handleCheckGitHubVersionOrUpdate}
+            disabled={isUpdating || isCheckingVersion}
+            title={
+              isUpdateAvailable
+                ? isEn
+                  ? 'Click icon to download update from GitHub and restart'
+                  : 'Naciśnij ikonkę, aby pobrać nową wersję z GitHub i zrestartować aplikację'
+                : isEn
+                ? 'Click icon to connect to GitHub and check for new app version'
+                : 'Naciśnij ikonkę, aby połączyć się z GitHub i sprawdzić dostępność nowej wersji aplikacji'
+            }
+            className={`relative w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm transition-all cursor-pointer group ${
+              isUpdateAvailable
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white ring-4 ring-emerald-400/40 animate-pulse'
+                : 'bg-indigo-50 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-slate-700'
+            }`}
+          >
+            <RefreshCw
+              className={`w-6 h-6 transition-transform ${
+                isUpdating || isCheckingVersion
+                  ? 'animate-spin'
+                  : 'group-hover:rotate-180 duration-500'
+              }`}
+            />
+            {isUpdateAvailable && (
+              <span className="absolute -top-1 -right-1 flex h-3.5 w-3.5">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3.5 w-3.5 bg-amber-500 border-2 border-white dark:border-slate-900" />
+              </span>
+            )}
+          </button>
+
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
+                {isEn
+                  ? '🔄 App Update & GitHub OTA Sync'
+                  : '🔄 Aktualizacja Aplikacji (GitHub OTA & Auto-Restart)'}
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono">
+                v{installedVersion} · #{statusData?.git?.commitHash || 'head'}
+              </span>
+              {isUpdateAvailable ? (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 animate-pulse">
+                  {isEn
+                    ? `✨ New version v${remoteManifest?.version || ''} available (${pendingUpdateFilesCount} files)`
+                    : `✨ Dostępna nowa wersja v${remoteManifest?.version || ''} (${pendingUpdateFilesCount} plików)`}
+                </span>
+              ) : (
+                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
+                  {isEn ? '✓ Up to date' : '✓ Aplikacja aktualna'}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              {isEn
+                ? 'Click the sync icon on the left to connect to GitHub and check for a newer version. When a new version is available, the Update button activates.'
+                : 'Naciśnij ikonkę synchronizacji po lewej stronie, aby połączyć się z GitHub i sprawdzić dostępność nowej wersji. Gdy pojawi się nowa wersja, przycisk Aktualizuj stanie się aktywny.'}
+            </p>
+          </div>
+        </div>
+
+        {/* Primary 1-Click Update & Restart Button (Disabled & Gray when up to date) + GitHub Settings Toggle */}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
+          <button
+            type="button"
+            onClick={handleOneClickUpdateAndRestart}
+            disabled={isUpdating || !isUpdateAvailable}
+            className={`relative px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold flex items-center gap-2 transition-all ${
+              isUpdateAvailable && !isUpdating
+                ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30 ring-4 ring-emerald-400/50 animate-pulse cursor-pointer'
+                : 'bg-slate-200 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed shadow-none opacity-70'
+            }`}
+          >
+            {isUpdateAvailable && !isUpdating && (
+              <span className="flex h-2.5 w-2.5 relative">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75" />
+                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-white" />
+              </span>
+            )}
+            <DownloadCloud className={`w-4 h-4 ${isUpdating ? 'animate-bounce' : ''}`} />
+            <span>
+              {isUpdating
+                ? isEn
+                  ? 'Updating & Replacing...'
+                  : 'Aktualizowanie...'
+                : isUpdateAvailable
+                ? isEn
+                  ? `Update to v${remoteManifest?.version || ''}`
+                  : `Aktualizuj i zrestartuj`
+                : isEn
+                ? 'Up to date'
+                : 'Aplikacja aktualna'}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowGitHubConfig(prev => !prev)}
+            className="px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+          >
+            <GitBranch className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+            <span>GitHub</span>
+            {showGitHubConfig ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
+        </div>
+      </div>
+
+      {/* Live Progress / Status Banner */}
+      {updateStepText && (
+        <div className="p-3.5 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 border border-indigo-200 dark:border-indigo-800 flex items-center gap-3 text-xs font-bold text-indigo-900 dark:text-indigo-200">
+          <RefreshCw className="w-4 h-4 animate-spin text-indigo-600 shrink-0" />
+          <span>{updateStepText}</span>
+        </div>
+      )}
+
+      {resultMessage && (
+        <div
+          className={`p-4 rounded-2xl border text-xs space-y-2 ${
+            resultMessage.type === 'success'
+              ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
+              : resultMessage.type === 'error'
+              ? 'bg-rose-50/90 dark:bg-rose-950/40 border-rose-200 dark:border-rose-800 text-rose-950 dark:text-rose-200'
+              : 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2 font-bold">
+              {resultMessage.type === 'success' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+              )}
+              <span>{resultMessage.text}</span>
+            </div>
+
+            {restartCountdown !== null && (
+              <button
+                type="button"
+                onClick={triggerApplicationRestart}
+                className="px-3 py-1 rounded-xl bg-emerald-600 text-white font-extrabold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span>Restart ({restartCountdown}s)</span>
+              </button>
+            )}
+          </div>
+
+          {updatedFilesList.length > 0 && (
+            <div className="pt-1.5 border-t border-emerald-200/60 dark:border-emerald-800/60">
+              <div className="text-[11px] font-extrabold mb-1 flex items-center gap-1">
+                <FileCode className="w-3.5 h-3.5" />
+                <span>
+                  {isEn
+                    ? `Replaced files (${updatedFilesList.length}):`
+                    : `Pobrane i podmienione pliki (${updatedFilesList.length}):`}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1 max-h-24 overflow-y-auto">
+                {updatedFilesList.map(file => (
+                  <span
+                    key={file}
+                    className="px-2 py-0.5 rounded-md bg-white/80 dark:bg-slate-900/80 border border-emerald-200 dark:border-emerald-800 font-mono text-[10px]"
+                  >
+                    {file}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Expandable GitHub Repository Configuration & Manual Push/Pull Panel */}
+      {showGitHubConfig && (
+        <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h4 className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <GitBranch className="w-3.5 h-3.5 text-indigo-600" />
+                <span>
+                  {isEn
+                    ? 'GitHub Repository Configuration (Push & Pull OTA Updates)'
+                    : 'Konfiguracja Repozytorium GitHub (Wysyłanie zmian i pobieranie aktualizacji OTA)'}
+                </span>
+              </h4>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {isEn
+                  ? 'Provide your GitHub repository (e.g. username/fluent-buddy) and optional Personal Access Token to push every build directly to GitHub and pull OTA updates from it.'
+                  : 'Podaj adres swojego repozytorium GitHub (np. twoj-login/fluent-buddy) oraz opcjonalny token PAT (do wysyłania zmian git push), aby aplikacja pobierała aktualizacje prosto z Twojego GitHuba.'}
+              </p>
+            </div>
+
+            {statusData?.git?.lastCommitMessage && (
+              <span className="text-[10px] font-mono px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                Git: {statusData.git.commitHash} · {statusData.trackedFilesCount} plików OTA
+              </span>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {isEn ? 'GitHub Repository (owner/repo)' : 'Repozytorium GitHub (login/nazwa)'}
+              </label>
+              <input
+                type="text"
+                value={githubRepo}
+                onChange={e => setGithubRepo(e.target.value)}
+                placeholder="np. mateusz/fluent-buddy"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-mono outline-none focus:border-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {isEn ? 'Branch' : 'Gałąź (Branch)'}
+              </label>
+              <input
+                type="text"
+                value={githubBranch}
+                onChange={e => setGithubBranch(e.target.value)}
+                placeholder="main"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-mono outline-none focus:border-indigo-600"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {isEn ? 'GitHub Token (PAT for Push)' : 'Token GitHub PAT (do wysyłania Push)'}
+              </label>
+              <input
+                type="password"
+                value={githubToken}
+                onChange={e => setGithubToken(e.target.value)}
+                placeholder="ghp_... (opcjonalny dla publicznych Pull)"
+                className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-mono outline-none focus:border-indigo-600"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              {statusData?.apk?.exists
+                ? `📦 Release APK: FluentBuddy-Samsung-S22.apk (${(
+                    statusData.apk.sizeBytes /
+                    (1024 * 1024)
+                  ).toFixed(2)} MB) · v${installedVersion}`
+                : '📦 Release APK gotowy'}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePushToGitHub}
+                disabled={isPushing}
+                className="px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+              >
+                <UploadCloud className={`w-3.5 h-3.5 ${isPushing ? 'animate-bounce' : ''}`} />
+                <span>
+                  {isPushing
+                    ? isEn
+                      ? 'Pushing to GitHub...'
+                      : 'Wysyłanie na GitHub...'
+                    : isEn
+                    ? 'Push Latest Files to GitHub'
+                    : 'Wyślij najnowsze pliki na GitHub'}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

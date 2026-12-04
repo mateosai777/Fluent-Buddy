@@ -1,0 +1,65 @@
+{
+  "packageId": "app.fluentbuddy.s22",
+  "host": "ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app",
+  "name": "Fluent Buddy – AI English Speaking Coach",
+  "launcherName": "FluentBuddy",
+  "display": "standalone",
+  "themeColor": "#4F46E5",
+  "themeColorDark": "#0B0F19",
+  "navigationColor": "#0B0F19",
+  "navigationColorDark": "#0B0F19",
+  "navigationDividerColor": "#1E293B",
+  "navigationDividerColorDark": "#1E293B",
+  "backgroundColor": "#0B0F19",
+  "enableNotifications": true,
+  "startUrl": "/",
+  "iconUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/pwa-512x512.png",
+  "maskableIconUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/pwa-maskable-512x512.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": {
+    "path": "./android-s22.keystore",
+    "alias": "fluentbuddy-s22"
+  },
+  "appVersionName": "3.19.0",
+  "appVersionCode": 319,
+  "shortcuts": [
+    {
+      "name": "⚡ Espresso 90 sekund",
+      "shortName": "Espresso 90s",
+      "url": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/?action=espresso",
+      "chosenIconUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "🎙️ Rozmowa z AI Buddy",
+      "shortName": "AI Buddy",
+      "url": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/?tab=buddy",
+      "chosenIconUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "🎧 Słuchawki w Kieszeni",
+      "shortName": "Audio Coach",
+      "url": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/?action=audiocoach",
+      "chosenIconUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/pwa-192x192.png"
+    },
+    {
+      "name": "📚 Moje Zwroty (Fiszki)",
+      "shortName": "Zwroty",
+      "url": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/?tab=phrasebook",
+      "chosenIconUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/pwa-192x192.png"
+    }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": {
+    "enabled": false
+  },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app/",
+  "minSdkVersion": 26,
+  "orientation": "portrait",
+  "fingerprints": []
+}
