@@ -19,9 +19,19 @@ const DEFAULT_OTA_SERVER_URL =
 const SHARED_OTA_SERVER_URL =
   'https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
 
-export const BUNDLED_APP_VERSION = '3.21.10';
+export const BUNDLED_APP_VERSION = '3.21.11';
 
 const RELEASE_HISTORY = [
+  {
+    version: '3.21.11',
+    date: '04.12.2026',
+    build: '3300 (041226-1230)',
+    title: 'Kompleksowy słownik A1–C2 dla wszystkich słów, form i zwrotów',
+    changes: [
+      'Wbudowano potężny, kompleksowy słownik języka angielskiego obejmujący setki słów, zaimków, czasowników posiłkowych, form gramatycznych i skrótów (today, learning, you\'re, when, have, do, etc.) z poziomu A1 do C2.',
+      'Dodano automatyczną regułę lematyzacji i rozpoznawania końcówek (-ing, -ed, -s, skróty), dzięki czemu każde kliknięte słowo w czacie AI Buddy natychmiast wyświetla trafne polskie tłumaczenie.'
+    ]
+  },
   {
     version: '3.21.10',
     date: '04.12.2026',

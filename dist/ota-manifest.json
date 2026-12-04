@@ -1,9 +1,9 @@
 {
-  "version": "3.21.10",
-  "buildNumber": 3295,
-  "buildLabel": "041226-1145",
-  "builtAt": "2026-12-04T12:18:56.710Z",
-  "commitHash": "24d7433",
+  "version": "3.21.11",
+  "buildNumber": 3300,
+  "buildLabel": "041226-1230",
+  "builtAt": "2026-12-04T12:23:35.489Z",
+  "commitHash": "f446d6f",
   "githubRepo": "mateosai777/Fluent-Buddy",
   "githubBranch": "main",
   "files": [
@@ -18,24 +18,24 @@
       "size": 1844
     },
     {
-      "path": "assets/AnalyticsView-b0jhiICN.js",
-      "sha256": "d5ac7dd67b52888cac49a4c91a7464dee51972165d536e26c68a973cdf3ba1f3",
+      "path": "assets/AnalyticsView-wpB-Yvlh.js",
+      "sha256": "7ef1e3358891a33e4339792be89350836de77cebf7fcfa5d571c3fa432bde63c",
       "size": 42812
     },
     {
-      "path": "assets/CustomTopicsView-BkJ5X7CA.js",
-      "sha256": "5e45ec84dfb3af7e787cec5a217d38664103285af678c257b221a52ab30a6028",
+      "path": "assets/CustomTopicsView-Z2UrizV_.js",
+      "sha256": "ed4b38c403af47cc49f31a25a7ed85bc73a2a0454b9c5cc53c946de767e9f975",
       "size": 8682
     },
     {
-      "path": "assets/ScenariosView-C35PygJ4.js",
-      "sha256": "07c9be75967c1b541b546edf3c7db84d20474dcbcc1faed50c0baa46f7a03b7d",
+      "path": "assets/ScenariosView-DcamW8if.js",
+      "sha256": "fa0818d996088faba46eaeaf7b2bb7044cf23257baa424c95ff895421c2b728a",
       "size": 20999
     },
     {
-      "path": "assets/SettingsView-CvyKqnMh.js",
-      "sha256": "959259f5e601f1dcdf6a11415d85361678f98703e46ffa79faf709c4294067b3",
-      "size": 157045
+      "path": "assets/SettingsView-Gs5xUrkZ.js",
+      "sha256": "bf48c7b37f2b9211a0bf8223d9f4441d18492646d2d677c3122854d477a66512",
+      "size": 157629
     },
     {
       "path": "assets/aiService-B0rOFdZ0.js",
@@ -98,14 +98,14 @@
       "size": 243
     },
     {
-      "path": "assets/index-CeWf9_es.js",
-      "sha256": "74016c1a03c48fa8a0c4c23a8a244ca0f2b276c7750e92865f0b6e43031c0d76",
-      "size": 774606
+      "path": "assets/index-CKzZaaUK.js",
+      "sha256": "e76aadc59bd26f0da4ed2a2ac1a5cc8cae1962c92aff5ca9d3c0c104cc9a5123",
+      "size": 784515
     },
     {
-      "path": "assets/index-Cm4NXItu.css",
-      "sha256": "8ebc6b66c780bba8c9e27cc9d9b0a6f4ff20776bc5fcf71e6ee31ae629b09301",
-      "size": 122745
+      "path": "assets/index-DzYXhhW9.css",
+      "sha256": "3225eb1c387b9e48be12c63aacb280d48a2250c59c1e929df211da9e13f9de3d",
+      "size": 122850
     },
     {
       "path": "icon.svg",
@@ -114,7 +114,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "4af6751e0985968755806538e192f7fdff7048ed7942e9c2f3dc9f9aacd531ca",
+      "sha256": "ef86af5a7bed6dde72781dab846170b055b6760d17e813171efaa74fa2aecc0f",
       "size": 1674
     },
     {
@@ -154,7 +154,7 @@
     },
     {
       "path": "sw.js",
-      "sha256": "3ea6267105c281100719a7dd0d80f5b6e941c7d988c9a805b97fead579cd2f07",
+      "sha256": "2762c07d27ca036291f1e81d2c04b5e15fdc793a9dd26591c5f89087af995e1d",
       "size": 1930
     },
     {
