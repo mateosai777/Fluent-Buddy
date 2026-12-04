@@ -1,7 +1,7 @@
 # CLAUDE.md — Instrukcje Architektoniczne i Kontekst Kontynuacji dla Claude AI / Asystentów AI
 
 > **Projekt:** Fluent Buddy – AI English Speaking Coach  
-> **Wersja architektury:** `v3.19` (Stan na: `2026-12-02 02:02`)  
+> **Wersja architektury:** `v3.21.8` (Build `041226-0924`, Stan na: `2026-12-04`)  
 > **Punkt przywracania (Backup archiwum przed Etapem 19):** `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` (instrukcja przywrócenia 1 komendą w `/BACKUP_2026-12-02_01-38.md`)  
 > **Przeznaczenie pliku:** Ten plik jest głównym punktem startowym dla **Claude AI (Claude Code / Sonnet / Opus)**, **Google AI Studio Build** oraz każdego innego inżyniera lub agenta AI po wyczyszczeniu kontekstu rozmowy (compaction / nowa sesja). Przeczytaj go w całości przed edycją jakiegokolwiek pliku.
 
@@ -232,11 +232,33 @@ Aplikacja posiada dwa obiekty konfiguracyjne w `localStorage`, które są **auto
 
 ---
 
+### Scenariusz 5: Protokół Wydania Nowej Wersji i Aktualizacji Mobilnej OTA (OBOWIĄZKOWE PRZY KAŻDYM WYDANIU WERSJI!)
+Gdy użytkownik prosi o wydanie nowej wersji (np. `3.21.8`, `3.21.9` itd.) lub naprawę widoczności aktualizacji na urządzeniu mobilnym, **ZAWSZE** zaktualizuj jednocześnie wszystkie poniższe pliki oraz przebuduj manifesty OTA (`public/ota-manifest.json` i `dist/ota-manifest.json`):
+1. **`server/otaUpdate.service.ts`:**
+   - Zmień `APP_RELEASE_VERSION = 'X.Y.Z'`, `APP_RELEASE_BUILD_LABEL = 'DDMMYY-HHMM'` oraz zwiększ `APP_RELEASE_BUILD` (np. `3280`).
+2. **`src/components/AppUpdateCard.tsx`:**
+   - Zmień `BUNDLED_APP_VERSION = 'X.Y.Z'` oraz `BUNDLED_BUILD_LABEL = 'DDMMYY-HHMM'`.
+   - **WAŻNA REGUŁA UX:** Kliknięcie lewej ikony odświeżania (`RefreshCw` -> `handleCheckVersionOnly`) **jedynie sprawdza dostępność nowej wersji** (łączy się z GitHub `mateosai777/Fluent-Buddy` oraz serwerem i wyświetla komunikat), ale **NIGDY nie uruchamia automatycznej instalacji**. Instalacja następuje wyłącznie po kliknięciu przycisku **„Aktualizuj i zrestartuj”** (`handlePullFromGitHubAndApply`).
+3. **`src/views/SettingsView.tsx` oraz `src/components/AndroidS22InstallCard.tsx`:**
+   - Zaktualizuj etykietę wersji w nagłówku Ustawień (`vX.Y.Z (build DDMMYY-HHMM)`) oraz na karcie instalacji Android (`FluentBuddy-Android.apk · vX.Y.Z`). Nazwa pliku APK to zawsze **`FluentBuddy-Android.apk`** (bez dopisku Samsung S22).
+4. **Natywny Pakiet Android (`android-apk/` i `twa-manifest.json`):**
+   - `android-apk/AndroidManifest.xml`: ustaw `android:versionCode` oraz `android:versionName="X.Y.Z"`.
+   - `android-apk/src/app/fluentbuddy/s22/MainActivity.java`: w `getInstalledOrOtaVersion()` ustaw domyślny fallback `return "X.Y.Z";`.
+   - `android-apk/build-apk.sh` oraz `twa-manifest.json`: ustaw `APP_VERSION="X.Y.Z"`.
+5. **Obowiązkowe przebudowanie manifestów OTA (`public/ota-manifest.json` i `dist/ota-manifest.json`) oraz APK:**
+   - Uruchom komendę: **`bash android-apk/build-apk.sh`** (NIE używaj interaktywnego `build-android-s22-apk.sh` z Bubblewrap!).
+   - Skrypt `android-apk/build-apk.sh` automatycznie wykonuje `npm run build`, wywołuje `generateAndWriteOtaManifest()`, zapisuje świeży `public/ota-manifest.json` i `dist/ota-manifest.json` z nową wersją `X.Y.Z` i sumami SHA-256 wszystkich plików `dist/assets/*`, a także kompiluje i podpisuje `public/FluentBuddy-Android.apk` oraz `dist/FluentBuddy-Android.apk`.
+   - Ponieważ aplikacja mobilna (`https://fluentbuddy.local`) przy sprawdzaniu aktualizacji poza sesją przeglądarki odpytuje w pierwszej kolejności publiczne repozytorium GitHub (`https://raw.githubusercontent.com/mateosai777/Fluent-Buddy/main/public/ota-manifest.json`, gdyż linki Cloud Run bez ciasteczka sesji zwracają stronę HTML `"Cookie check"`), plik `public/ota-manifest.json` musi być zawsze wygenerowany przed publikacją na GitHub (lub wysłany przyciskiem **„Wyślij vX.Y.Z na GitHub”** w karcie *Aktualizacja Aplikacji*).
+
+---
+
 ## 6. Lista Kontrolna Przed Zakończeniem Każdego Zadania (Pre-Flight Checklist)
 
 Przed zgłoszeniem gotowości zmian użytkownikowi zawsze upewnij się, że:
 - [ ] `npm run lint` (`tsc --noEmit`) przechodzi bez ani jednego błędu TypeScript.
 - [ ] `npm run build` (`vite build`) buduje paczkę produkcyjną bez błędów.
+- [ ] Po każdej zmianie wersji uruchomiono `bash android-apk/build-apk.sh`, a pliki `public/ota-manifest.json` i `dist/ota-manifest.json` zawierają aktualny numer wersji `"version": "X.Y.Z"`.
 - [ ] Żaden plik nie importuje ani nie wywołuje wycofanych modeli `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*` ani `gemini-3.5-transcribe`.
 - [ ] W `PhrasebookView.tsx` lista `scopedPhrases` zachowuje stabilną kolejność i nie sortuje zaliczonych zwrotów na dół.
 - [ ] Wszelkie istotne zmiany architektoniczne zostały dopisane z aktualną datą i godziną (`YYYY-MM-DD HH:mm`) do pliku `/TODO.md`.
+

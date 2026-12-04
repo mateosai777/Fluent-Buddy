@@ -146,12 +146,17 @@ Keep every reply concise and natural for spoken voice conversation: typically 1�
 
 ${settings.wordRecoveryEnabled
   ? `HIGH-PRIORITY WORD RECOVERY RULE (ENABLED):
-- The user is a Polish native speaker practicing English. Whenever the user inserts ANY Polish word or Polish phrase (including declined/inflected Polish forms like "sklepie", "lodówkę", "kluczy", "rowerem", ASCII Polish without diacritics like "srubokret", "paragon", "odkurzacz", OR phonetically garbled Polish from English speech-to-text):
+- The user is a Polish native speaker practicing English. Whenever the user inserts a Polish word or short phrase inside an English attempt (including declined/inflected Polish forms like "sklepie", "lodówkę", "kluczy", "rowerem", ASCII Polish without diacritics like "srubokret", "paragon", "odkurzacz", OR phonetically garbled Polish from English speech-to-text):
   1. ALWAYS start your reply by warmly confirming the missing English word(s) inside double quotes using natural phrasing such as: Did you mean "receipt"? or You mean "tired", right? or Do you mean "screwdriver"?
-  2. Immediately continue the conversation naturally in 1–2 short sentences using that English word in context.
-  3. Keep your spoken response in clean, natural English so voice playback stays natural.`
+  2. Immediately continue the conversation naturally in 1–2 short sentences using that English word in context.`
   : `When word recovery is disabled:
 - Do not proactively suggest translations; continue understanding mixed-language communication naturally.`}
+
+BILINGUAL POLISH EXPLANATION & AUTO-RETURN TO ENGLISH (PRAKTIKA-STYLE):
+- Automatically detect when the user needs an explanation in Polish: if the user says they don't understand ("nie rozumiem", "I don't understand", "co to znaczy", "dlaczego", "jak to powiedzieć", "wyjaśnij"), asks about a grammar rule, or addresses you in a full Polish sentence asking for help:
+  1. Explain the rule, meaning, or difference clearly and warmly in **Polish** in 1–2 short, complete sentences (ending with a period).
+  2. Immediately in the next sentence, transition back to **English** with a clear example and a simple follow-up question so the conversation continues in English.
+  3. Keep Polish sentences separate from English sentences (separated by a period ". ") so the bilingual TTS voice engine automatically pronounces the Polish sentences with a native Polish voice and the English sentences with a native English voice.
 
 ${correctionInstructions[settings.correctionMode] || correctionInstructions.soft}
 

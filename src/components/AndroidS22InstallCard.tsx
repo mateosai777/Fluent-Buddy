@@ -41,11 +41,11 @@ export const AndroidS22InstallCard: React.FC = () => {
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                 {isEn
-                  ? '📱 Android Installation Pack (Samsung Galaxy S22)'
+                  ? '📱 Android Installation Pack'
                   : '📱 Pakiet instalacyjny na Androida'}
               </h3>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-50 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                Samsung S22 · .APK
+                Android · .APK
               </span>
             </div>
           </div>
@@ -82,25 +82,25 @@ export const AndroidS22InstallCard: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>FluentBuddy-Samsung-S22.apk · v3.21.7 · 2,7 MB</span>
+                  <span>FluentBuddy-Android.apk · v3.21.8 · 2,7 MB</span>
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">
                   {isEn
-                    ? 'Go to the Settings tab in the app → at the top in the green card click "⬇️ Download .APK file (1.8 MB)" (the file will be saved as FluentBuddy-Samsung-S22.apk).'
-                    : 'Wejdź w aplikacji w zakładkę Ustawienia → na górze w zielonej karcie kliknij „⬇️ Pobierz plik .APK (1,8 MB)” (plik zapisze się jako FluentBuddy-Samsung-S22.apk).'}
+                    ? 'Go to the Settings tab in the app → at the top in the green card click "⬇️ Download .APK file (2.7 MB)" (the file will be saved as FluentBuddy-Android.apk).'
+                    : 'Wejdź w aplikacji w zakładkę Ustawienia → na górze w zielonej karcie kliknij „⬇️ Pobierz plik .APK (2,7 MB)” (plik zapisze się jako FluentBuddy-Android.apk).'}
                 </p>
               </div>
 
               <a
                 href="/api/download/android-apk"
-                download="FluentBuddy-Samsung-S22.apk"
+                download="FluentBuddy-Android.apk"
                 className="px-5 py-3.5 rounded-2xl bg-white text-emerald-800 hover:bg-emerald-50 font-extrabold text-xs sm:text-sm shadow-sm flex items-center justify-center gap-2 shrink-0 transition-all"
               >
                 <Download className="w-4 h-4 shrink-0" />
                 <span>
                   {isEn
-                    ? '⬇️ Download .APK file (1.8 MB)'
-                    : '⬇️ Pobierz plik .APK (1,8 MB)'}
+                    ? '⬇️ Download .APK file (2.7 MB)'
+                    : '⬇️ Pobierz plik .APK (2,7 MB)'}
                 </span>
               </a>
             </div>

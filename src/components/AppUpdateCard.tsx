@@ -19,7 +19,7 @@ const DEFAULT_OTA_SERVER_URL =
 const SHARED_OTA_SERVER_URL =
   'https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
 
-export const BUNDLED_APP_VERSION = '3.21.7';
+export const BUNDLED_APP_VERSION = '3.21.8';
 
 const STORAGE_OTA_SNAPSHOT_KEY = 'fluent_buddy_ota_files_snapshot_v1';
 const STORAGE_OTA_COMMIT_KEY = 'fluent_buddy_ota_commit_v1';
@@ -109,12 +109,11 @@ function getEffectiveInstalledVersion(): string {
     if (stored) {
       return stored;
     }
-    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, '3.21.6');
-    return '3.21.6';
+    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, BUNDLED_APP_VERSION);
   } catch {
     // ignore
   }
-  return '3.21.6';
+  return BUNDLED_APP_VERSION;
 }
 
 export const AppUpdateCard: React.FC = () => {
@@ -126,6 +125,7 @@ export const AppUpdateCard: React.FC = () => {
   );
   const [statusData, setStatusData] = useState<OtaStatusResponse | null>(null);
   const [remoteManifest, setRemoteManifest] = useState<RemoteManifestResponse | null>(null);
+  const [githubRemoteVersion, setGithubRemoteVersion] = useState<string>('');
   const [isUpdateAvailable, setIsUpdateAvailable] = useState<boolean>(false);
   const [pendingUpdateFilesCount, setPendingUpdateFilesCount] = useState<number>(0);
   const [isCheckingVersion, setIsCheckingVersion] = useState<boolean>(false);
@@ -186,7 +186,8 @@ export const AppUpdateCard: React.FC = () => {
     (
       manifest: RemoteManifestResponse | null,
       status: OtaStatusResponse | null,
-      showFeedbackBanner = false
+      showFeedbackBanner = false,
+      ghRawVersion = ''
     ) => {
       try {
         const localVer = getEffectiveInstalledVersion();
@@ -218,12 +219,17 @@ export const AppUpdateCard: React.FC = () => {
             }
           }
           if (showFeedbackBanner) {
-            const srcInfo = manifest?._sourceLabel ? ` (${manifest._sourceLabel})` : '';
+            const ghOlderNote =
+              ghRawVersion && compareVersions(localVer, ghRawVersion) > 0
+                ? isEn
+                  ? ` (Note: GitHub repository currently has v${ghRawVersion} — expand GitHub below and push v${localVer} so mobile devices see the new release!)`
+                  : ` (Uwaga: na GitHubie widnieje jeszcze starsza wersja v${ghRawVersion} — rozwiń poniżej przycisk „GitHub”, wklej Token PAT i kliknij „Wyślij najnowsze pliki na GitHub”, aby telefon zobaczył v${localVer}!)`
+                : '';
             setResultMessage({
-              type: 'success',
+              type: ghOlderNote ? 'info' : 'success',
               text: isEn
-                ? `Connected to GitHub${srcInfo}. Checked version: v${localVer} is the latest available version.`
-                : `Połączono z GitHub${srcInfo} i sprawdzono wersję: masz zainstalowaną najnowszą wersję v${localVer}. Brak nowych aktualizacji.`
+                ? `Checked version: installed v${localVer} is up to date.${ghOlderNote}`
+                : `Sprawdzono dostępność aktualizacji: masz zainstalowaną wersję v${localVer}.${ghOlderNote}`
             });
           }
           return false;
@@ -253,8 +259,8 @@ export const AppUpdateCard: React.FC = () => {
           setResultMessage({
             type: 'info',
             text: isEn
-              ? `New version v${candidateRemoteVer} found on GitHub/Server (${count} files changed). Click "Update & Restart" to install.`
-              : `Wykryto nową wersję v${candidateRemoteVer} (zmienionych plików: ${count}). Kliknij przycisk „Aktualizuj i zrestartuj”, aby zainstalować.`
+              ? `New version v${candidateRemoteVer} is available (${count} files changed). Click "Update & Restart" to install.`
+              : `Dostępna jest nowa wersja v${candidateRemoteVer} (zmienionych plików: ${count}). Kliknij zielony przycisk „Aktualizuj i zrestartuj”, aby pobrać i zainstalować aktualizację.`
           });
         }
         return true;
@@ -340,7 +346,9 @@ export const AppUpdateCard: React.FC = () => {
         return putRes.json();
       };
 
-      const localManifestRes = await fetch('/ota-manifest.json', { cache: 'no-store' });
+      const localManifestRes = await fetch('/ota-manifest.json?t=' + Date.now(), {
+        cache: 'no-store'
+      });
       if (!localManifestRes.ok) {
         throw new Error('Nie znaleziono lokalnego pliku ota-manifest.json.');
       }
@@ -397,8 +405,7 @@ export const AppUpdateCard: React.FC = () => {
 
   /**
    * Connects to GitHub and the release server, fetches both manifests,
-   * picks the newest valid version (never allowing an older GitHub commit like 3.21.0
-   * to mask or downgrade 3.21.6), and updates UI state.
+   * picks the newest valid version, and updates UI state.
    */
   const fetchUpdateStatus = useCallback(
     async (showFeedbackBanner = false) => {
@@ -418,7 +425,7 @@ export const AppUpdateCard: React.FC = () => {
           }
           latestStatus = {
             version: getEffectiveInstalledVersion(),
-            buildNumber: m.buildNumber || 3270,
+            buildNumber: m.buildNumber || 3280,
             builtAt: m.builtAt || '',
             trackedFilesCount: Array.isArray(m.files) ? m.files.length : 0,
             git: {
@@ -430,7 +437,7 @@ export const AppUpdateCard: React.FC = () => {
               remoteUrl: m.githubRepo || 'mateosai777/Fluent-Buddy',
               changedFilesCount: 0
             },
-            apk: { exists: true, sizeBytes: 1834172, updatedAt: m.builtAt || '' }
+            apk: { exists: true, sizeBytes: 2812000, updatedAt: m.builtAt || '' }
           };
         }
       } catch {
@@ -469,7 +476,7 @@ export const AppUpdateCard: React.FC = () => {
         setStatusData(latestStatus);
       }
 
-      // Check both GitHub raw manifest AND release server manifest, then pick whichever has the newest SemVer version!
+      // Check both GitHub raw manifest AND release server manifest
       let ghManifest: RemoteManifestResponse | null = null;
       let serverManifest: RemoteManifestResponse | null = null;
 
@@ -505,6 +512,9 @@ export const AppUpdateCard: React.FC = () => {
         // ignore GitHub fetch errors
       }
 
+      const detectedGhVer = cleanVersionString(ghManifest?.version || '');
+      setGithubRemoteVersion(detectedGhVer);
+
       for (const candidateBase of isApk
         ? [DEFAULT_OTA_SERVER_URL, SHARED_OTA_SERVER_URL]
         : ['']) {
@@ -513,15 +523,18 @@ export const AppUpdateCard: React.FC = () => {
             cache: 'no-store'
           });
           if (mRes.ok) {
-            const mData: RemoteManifestResponse = await mRes.json();
-            if (
-              !serverManifest ||
-              compareVersions(mData.version || '0.0.0', serverManifest.version || '0.0.0') > 0
-            ) {
-              serverManifest = {
-                ...mData,
-                _sourceLabel: 'Release Server OTA'
-              };
+            const text = await mRes.text();
+            if (text.trim().startsWith('{')) {
+              const mData: RemoteManifestResponse = JSON.parse(text);
+              if (
+                !serverManifest ||
+                compareVersions(mData.version || '0.0.0', serverManifest.version || '0.0.0') > 0
+              ) {
+                serverManifest = {
+                  ...mData,
+                  _sourceLabel: 'Release Server OTA'
+                };
+              }
             }
           }
         } catch {
@@ -529,26 +542,49 @@ export const AppUpdateCard: React.FC = () => {
         }
       }
 
-      // If GitHub repo has an older version than the current web release and the user has a token configured,
-      // automatically sync the newest release to GitHub in the background!
+      // If GitHub repo has an older version than the current release and the user has a token configured,
+      // automatically push the newest release to GitHub in the background!
       if (
-        !isApk &&
         githubToken.trim() &&
         !autoSyncedGitHubRef.current &&
-        serverManifest?.version &&
-        (!ghManifest?.version ||
-          compareVersions(serverManifest.version, ghManifest.version) > 0)
+        (!detectedGhVer || compareVersions(BUNDLED_APP_VERSION, detectedGhVer) > 0)
       ) {
         autoSyncedGitHubRef.current = true;
-        fetch('/api/app-update/push-github', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            repoUrl: `${parsedGh.owner}/${parsedGh.repo}`,
+        if (isApk) {
+          pushBundledFilesDirectlyToGitHubApi(
+            parsedGh.owner,
+            parsedGh.repo,
             branch,
-            token: githubToken.trim()
+            githubToken.trim(),
+            true
+          )
+            .then(() => setGithubRemoteVersion(BUNDLED_APP_VERSION))
+            .catch(() => {});
+        } else {
+          fetch('/api/app-update/push-github', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              repoUrl: `${parsedGh.owner}/${parsedGh.repo}`,
+              branch,
+              token: githubToken.trim()
+            })
           })
-        }).catch(() => {});
+            .then(async r => {
+              const t = await r.text();
+              if (t.trim().startsWith('<')) {
+                await pushBundledFilesDirectlyToGitHubApi(
+                  parsedGh.owner,
+                  parsedGh.repo,
+                  branch,
+                  githubToken.trim(),
+                  true
+                );
+              }
+              setGithubRemoteVersion(BUNDLED_APP_VERSION);
+            })
+            .catch(() => {});
+        }
       }
 
       let bestManifest: RemoteManifestResponse | null = null;
@@ -562,9 +598,15 @@ export const AppUpdateCard: React.FC = () => {
         bestManifest = ghManifest || serverManifest;
       }
 
-      evaluateUpdateAvailability(bestManifest, latestStatus, showFeedbackBanner);
+      evaluateUpdateAvailability(bestManifest, latestStatus, showFeedbackBanner, detectedGhVer);
     },
-    [githubRepo, githubBranch, githubToken, evaluateUpdateAvailability]
+    [
+      githubRepo,
+      githubBranch,
+      githubToken,
+      evaluateUpdateAvailability,
+      pushBundledFilesDirectlyToGitHubApi
+    ]
   );
 
   useEffect(() => {
@@ -614,17 +656,11 @@ export const AppUpdateCard: React.FC = () => {
   };
 
   /**
-   * Clicking the Sync Icon Button ALWAYS connects to GitHub & Release Server
-   * to check if a newer version is available. If a newer version is found,
-   * it immediately triggers the update; otherwise it confirms the app is up to date.
+   * Clicking the Refresh Icon Button ONLY checks for availability of a new version
+   * on GitHub & Release Server. It NEVER triggers an automatic update installation!
    */
-  const handleCheckGitHubVersionOrUpdate = async () => {
+  const handleCheckVersionOnly = async () => {
     if (isUpdating || isCheckingVersion) return;
-
-    if (isUpdateAvailable) {
-      await handleOneClickUpdateAndRestart();
-      return;
-    }
 
     setIsCheckingVersion(true);
     setResultMessage(null);
@@ -634,7 +670,7 @@ export const AppUpdateCard: React.FC = () => {
 
     setUpdateStepText(
       isEn
-        ? `Connecting to GitHub (${effectiveRepo}@${effectiveBranch}) and checking version...`
+        ? `Connecting to GitHub (${effectiveRepo}@${effectiveBranch}) and checking version availability...`
         : `Łączenie z GitHub (${effectiveRepo}@${effectiveBranch}) i sprawdzanie dostępności nowej wersji...`
     );
 
@@ -647,14 +683,14 @@ export const AppUpdateCard: React.FC = () => {
   };
 
   /**
-   * Main 1-Click Update Button Handler:
+   * Main 1-Click Update Button Handler (only runs when user explicitly clicks "Aktualizuj i zrestartuj"):
    * 1. Pulls latest files from GitHub (or live release server),
    * 2. Verifies remote version is >= installedVersion (never downgrades to 3.21.0!),
    * 3. Downloads and replaces changed files in browser cache / Android APK ota_www storage,
    * 4. Automatically restarts the application.
    */
   const handleOneClickUpdateAndRestart = async () => {
-    if (isUpdating) return;
+    if (isUpdating || !isUpdateAvailable) return;
     setIsUpdating(true);
     setResultMessage(null);
     setUpdatedFilesList([]);
@@ -682,7 +718,6 @@ export const AppUpdateCard: React.FC = () => {
         };
         const ghBaseUrl = `https://raw.githubusercontent.com/${parsedGh.owner}/${parsedGh.repo}/${effectiveBranch}`;
 
-        // Fetch both GitHub raw manifest and live server manifest to see which one actually has the newer version
         let ghManifest: RemoteManifestResponse | null = null;
         let srvManifest: RemoteManifestResponse | null = null;
 
@@ -709,7 +744,10 @@ export const AppUpdateCard: React.FC = () => {
             cache: 'no-store'
           }).catch(() => null);
           if (s1 && s1.ok) {
-            srvManifest = await s1.json();
+            const txt = await s1.text();
+            if (txt.trim().startsWith('{')) {
+              srvManifest = JSON.parse(txt);
+            }
           }
         } catch {
           // ignore
@@ -718,7 +756,9 @@ export const AppUpdateCard: React.FC = () => {
         const ghVer = cleanVersionString(ghManifest?.version || '0.0.0');
         const srvVer = cleanVersionString(srvManifest?.version || '0.0.0');
         const useGitHub =
-          Boolean(ghManifest) && compareVersions(ghVer, srvVer) >= 0 && compareVersions(ghVer, currentLocalVer) >= 0;
+          Boolean(ghManifest) &&
+          compareVersions(ghVer, srvVer) >= 0 &&
+          compareVersions(ghVer, currentLocalVer) >= 0;
 
         const chosenManifest = useGitHub ? ghManifest : srvManifest || ghManifest;
         const targetVer = cleanVersionString(chosenManifest?.version || currentLocalVer);
@@ -923,9 +963,10 @@ export const AppUpdateCard: React.FC = () => {
           effectiveBranch,
           githubToken.trim()
         );
+        setGithubRemoteVersion(installedVersion);
         setResultMessage({
           type: 'success',
-          text: `Wysłano ${pushed.pushedCount} plików (v${installedVersion}) bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}).`
+          text: `Wysłano ${pushed.pushedCount} plików (v${installedVersion}) bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już tę wersję!`
         });
         await fetchUpdateStatus(false);
         return;
@@ -952,14 +993,37 @@ export const AppUpdateCard: React.FC = () => {
           effectiveBranch,
           githubToken.trim()
         );
+        setGithubRemoteVersion(installedVersion);
         setResultMessage({
           type: 'success',
-          text: `Wysłano ${pushed.pushedCount} plików bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}).`
+          text: `Wysłano ${pushed.pushedCount} plików bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już najnowszą wersję!`
         });
         await fetchUpdateStatus(false);
         return;
       }
       const data = JSON.parse(text);
+      if (data.pushedToGitHub) {
+        setGithubRemoteVersion(installedVersion);
+      } else if (githubToken.trim()) {
+        // Fallback to direct GitHub REST API push if git cli push failed
+        const parsedGh = parseOwnerRepo(effectiveRepo) || {
+          owner: 'mateosai777',
+          repo: 'Fluent-Buddy'
+        };
+        const pushed = await pushBundledFilesDirectlyToGitHubApi(
+          parsedGh.owner,
+          parsedGh.repo,
+          effectiveBranch,
+          githubToken.trim()
+        );
+        setGithubRemoteVersion(installedVersion);
+        setResultMessage({
+          type: 'success',
+          text: `Wysłano ${pushed.pushedCount} plików przez GitHub API (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już wersję v${installedVersion}!`
+        });
+        await fetchUpdateStatus(false);
+        return;
+      }
       setResultMessage({
         type: data.pushedToGitHub ? 'success' : 'info',
         text: data.message || 'Zsynchronizowano repozytorium Git.'
@@ -976,6 +1040,10 @@ export const AppUpdateCard: React.FC = () => {
     }
   };
 
+  const isGitHubOutdated =
+    Boolean(githubRemoteVersion) &&
+    compareVersions(BUNDLED_APP_VERSION, githubRemoteVersion) > 0;
+
   return (
     <div
       className={`bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-7 border shadow-sm space-y-4 transition-all ${
@@ -986,29 +1054,25 @@ export const AppUpdateCard: React.FC = () => {
     >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
-          {/* Interactive Check / Update Icon Button — ALWAYS clickable to connect to GitHub and check version */}
+          {/* Interactive Refresh Icon Button — ONLY checks version availability on GitHub (never auto-updates!) */}
           <button
             type="button"
-            onClick={handleCheckGitHubVersionOrUpdate}
+            onClick={handleCheckVersionOnly}
             disabled={isUpdating || isCheckingVersion}
             title={
-              isUpdateAvailable
-                ? isEn
-                  ? 'Click icon to download update from GitHub and restart'
-                  : 'Naciśnij ikonkę, aby pobrać nową wersję z GitHub i zrestartować aplikację'
-                : isEn
-                ? 'Click icon to connect to GitHub and check for new app version'
-                : 'Naciśnij ikonkę, aby połączyć się z GitHub i sprawdzić dostępność nowej wersji aplikacji'
+              isEn
+                ? 'Click icon to connect to GitHub and check if a newer version is available (does not auto-install)'
+                : 'Naciśnij ikonkę, aby połączyć się z GitHub i sprawdzić dostępność nowej wersji (bez automatycznej instalacji)'
             }
             className={`relative w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-sm transition-all cursor-pointer group ${
               isUpdateAvailable
-                ? 'bg-gradient-to-br from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white ring-4 ring-emerald-400/40 animate-pulse'
+                ? 'bg-gradient-to-br from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white ring-4 ring-emerald-400/40'
                 : 'bg-indigo-50 dark:bg-slate-800 hover:bg-indigo-100 dark:hover:bg-slate-700 text-indigo-600 dark:text-indigo-400 border border-indigo-200/80 dark:border-slate-700'
             }`}
           >
             <RefreshCw
               className={`w-6 h-6 transition-transform ${
-                isUpdating || isCheckingVersion
+                isCheckingVersion
                   ? 'animate-spin'
                   : 'group-hover:rotate-180 duration-500'
               }`}
@@ -1031,6 +1095,17 @@ export const AppUpdateCard: React.FC = () => {
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono">
                 v{installedVersion} · #{statusData?.git?.commitHash || 'head'}
               </span>
+              {githubRemoteVersion && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold font-mono border ${
+                    isGitHubOutdated
+                      ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border-amber-300 dark:border-amber-700'
+                      : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                  }`}
+                >
+                  GitHub: v{githubRemoteVersion}
+                </span>
+              )}
               {isUpdateAvailable ? (
                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700 animate-pulse">
                   {isEn
@@ -1045,8 +1120,8 @@ export const AppUpdateCard: React.FC = () => {
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {isEn
-                ? 'Click the sync icon on the left to connect to GitHub and check for a newer version. When a new version is available, the Update button activates.'
-                : 'Naciśnij ikonkę synchronizacji po lewej stronie, aby połączyć się z GitHub i sprawdzić dostępność nowej wersji. Gdy pojawi się nowa wersja, przycisk Aktualizuj stanie się aktywny.'}
+                ? 'Click the refresh icon on the left to check GitHub for a new version (check-only). To install an available update, click the "Update & Restart" button.'
+                : 'Naciśnij ikonkę odświeżania po lewej stronie, aby wyłącznie sprawdzić dostępność nowej wersji na GitHub. Aby pobrać i zainstalować wykrytą aktualizację, kliknij przycisk „Aktualizuj i zrestartuj”.'}
             </p>
           </div>
         </div>
@@ -1088,7 +1163,11 @@ export const AppUpdateCard: React.FC = () => {
           <button
             type="button"
             onClick={() => setShowGitHubConfig(prev => !prev)}
-            className="px-3 py-2.5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+            className={`px-3 py-2.5 rounded-2xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors ${
+              isGitHubOutdated
+                ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/70 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'
+            }`}
           >
             <GitBranch className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
             <span>GitHub</span>
@@ -1100,6 +1179,52 @@ export const AppUpdateCard: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {/* Warning banner when GitHub repo has an older version than the current release (explains why mobile phone doesn't see the new version yet!) */}
+      {!isStandaloneAndroidApk() && isGitHubOutdated && (
+        <div className="p-3.5 rounded-2xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-950 dark:text-amber-200">
+          <div className="flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-extrabold">
+                {isEn
+                  ? `GitHub repository (${githubRepo}) still has v${githubRemoteVersion}, while current build is v${BUNDLED_APP_VERSION}! `
+                  : `Na Twoim GitHubie (${githubRepo}) jest jeszcze wersja v${githubRemoteVersion}, a najnowsze wydanie to v${BUNDLED_APP_VERSION}! `}
+              </span>
+              <span>
+                {isEn
+                  ? 'Because mobile phones pull updates from GitHub, paste your GitHub PAT token below and click "Push Latest Files to GitHub" so your phone sees v' +
+                    BUNDLED_APP_VERSION +
+                    '.'
+                  : 'Telefon pobiera aktualizacje bezpośrednio z GitHuba. Kliknij przycisk obok (lub rozwiń „GitHub” i wklej Token PAT ghp_...), aby opublikować wersję v' +
+                    BUNDLED_APP_VERSION +
+                    ' na GitHubie — wtedy telefon natychmiast ją zobaczy!'}
+              </span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (!githubToken.trim()) {
+                setShowGitHubConfig(true);
+              } else {
+                handlePushToGitHub();
+              }
+            }}
+            disabled={isPushing}
+            className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold text-xs flex items-center gap-1.5 shrink-0 cursor-pointer"
+          >
+            <UploadCloud className="w-3.5 h-3.5" />
+            <span>
+              {isPushing
+                ? 'Wysyłanie...'
+                : githubToken.trim()
+                ? `Wyślij v${BUNDLED_APP_VERSION} na GitHub`
+                : 'Skonfiguruj wysyłkę na GitHub'}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Live Progress / Status Banner */}
       {updateStepText && (
@@ -1181,8 +1306,8 @@ export const AppUpdateCard: React.FC = () => {
               </h4>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isEn
-                  ? 'Provide your GitHub repository (e.g. username/fluent-buddy) and optional Personal Access Token to push every build directly to GitHub and pull OTA updates from it.'
-                  : 'Podaj adres swojego repozytorium GitHub (np. twoj-login/fluent-buddy) oraz opcjonalny token PAT (do wysyłania zmian git push), aby aplikacja pobierała aktualizacje prosto z Twojego GitHuba.'}
+                  ? 'Provide your GitHub repository (e.g. username/fluent-buddy) and Personal Access Token to push every build directly to GitHub so your Android phone sees the update immediately.'
+                  : 'Podaj adres swojego repozytorium GitHub (mateosai777/Fluent-Buddy) oraz Token GitHub PAT (ghp_...), aby każda nowa wersja była automatycznie wysyłana na GitHub i natychmiast widoczna w telefonie.'}
               </p>
             </div>
 
@@ -1202,7 +1327,7 @@ export const AppUpdateCard: React.FC = () => {
                 type="text"
                 value={githubRepo}
                 onChange={e => setGithubRepo(e.target.value)}
-                placeholder="np. mateusz/fluent-buddy"
+                placeholder="np. mateosai777/Fluent-Buddy"
                 className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-mono outline-none focus:border-indigo-600"
               />
             </div>
@@ -1227,8 +1352,11 @@ export const AppUpdateCard: React.FC = () => {
               <input
                 type="password"
                 value={githubToken}
-                onChange={e => setGithubToken(e.target.value)}
-                placeholder="ghp_... (opcjonalny dla publicznych Pull)"
+                onChange={e => {
+                  setGithubToken(e.target.value);
+                  persistGitHubConfig(githubRepo, githubBranch, e.target.value);
+                }}
+                placeholder="ghp_... (zapisywany automatycznie)"
                 className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-mono outline-none focus:border-indigo-600"
               />
             </div>
@@ -1237,11 +1365,11 @@ export const AppUpdateCard: React.FC = () => {
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="text-[11px] text-slate-500 dark:text-slate-400">
               {statusData?.apk?.exists
-                ? `📦 Release APK: FluentBuddy-Samsung-S22.apk (${(
+                ? `📦 Release APK: FluentBuddy-Android.apk (${(
                     statusData.apk.sizeBytes /
                     (1024 * 1024)
                   ).toFixed(2)} MB) · v${installedVersion}`
-                : '📦 Release APK gotowy'}
+                : '📦 Release APK: FluentBuddy-Android.apk gotowy'}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">

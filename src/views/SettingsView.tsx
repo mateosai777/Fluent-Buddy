@@ -506,14 +506,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex flex-wrap items-center gap-2.5">
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white">{t('settings.title')}</h2>
           <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 font-mono">
-            v3.21.7
+            v3.21.8
           </span>
         </div>
         <p className="text-sm text-slate-500 dark:text-slate-400">
           {t('settings.subtitle')}
         </p>
         <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500">
-          {lang === 'en' ? 'Current app version: v3.21.7 (build 041226-0903)' : 'Aktualna wersja aplikacji: v3.21.7 (build 041226-0903)'}
+          {lang === 'en' ? 'Current app version: v3.21.8 (build 041226-0924)' : 'Aktualna wersja aplikacji: v3.21.8 (build 041226-0924)'}
         </p>
       </div>
 
@@ -580,7 +580,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-center justify-between px-2">
           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
             <span>📱</span>
-            <span>{lang === 'en' ? 'Category: Samsung S22 Android Installation' : 'Kategoria: Instalacja Android (Samsung S22)'}</span>
+            <span>{lang === 'en' ? 'Category: Android Installation' : 'Kategoria: Instalacja Android'}</span>
           </span>
           {renderCollapseBtn('s22')}
         </div>

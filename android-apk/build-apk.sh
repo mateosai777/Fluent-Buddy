@@ -64,11 +64,11 @@ const min = String(now.getMinutes()).padStart(2, '0');
 const buildLabel = `${dd}${mm}${yy}-${hh}${min}`;
 
 const manifest = {
-  version: "3.21.7",
-  buildNumber: 3270,
+  version: "3.21.8",
+  buildNumber: 3280,
   buildLabel,
   builtAt: now.toISOString(),
-  commitHash: `v3.21.7-${buildLabel}`,
+  commitHash: `v3.21.8-${buildLabel}`,
   githubRepo: "mateosai777/Fluent-Buddy",
   githubBranch: "main",
   files: walk(distDir, distDir)
@@ -132,10 +132,10 @@ fi
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
-  --out public/FluentBuddy-Samsung-S22.apk \
+  --out public/FluentBuddy-Android.apk \
   "$WORK/aligned.apk"
 
-cp public/FluentBuddy-Samsung-S22.apk android-apk/FluentBuddy-Samsung-S22.apk
-cp public/FluentBuddy-Samsung-S22.apk dist/FluentBuddy-Samsung-S22.apk
-"$BT/apksigner" verify --verbose public/FluentBuddy-Samsung-S22.apk
-ls -lh public/FluentBuddy-Samsung-S22.apk
+cp public/FluentBuddy-Android.apk android-apk/FluentBuddy-Android.apk
+cp public/FluentBuddy-Android.apk dist/FluentBuddy-Android.apk
+"$BT/apksigner" verify --verbose public/FluentBuddy-Android.apk
+ls -lh public/FluentBuddy-Android.apk

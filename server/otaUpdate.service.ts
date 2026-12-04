@@ -6,9 +6,9 @@ import { promisify } from 'util';
 
 const execFileAsync = promisify(execFile);
 
-export const APP_RELEASE_VERSION = '3.21.7';
-export const APP_RELEASE_BUILD_LABEL = '041226-0903';
-export const APP_RELEASE_BUILD = 3270;
+export const APP_RELEASE_VERSION = '3.21.8';
+export const APP_RELEASE_BUILD_LABEL = '041226-0924';
+export const APP_RELEASE_BUILD = 3280;
 const GIT_DIR_PATH = '/tmp/fluent-buddy-git';
 
 export interface OtaFileEntry {

@@ -180,6 +180,61 @@ export function stopSpeaking() {
   }
 }
 
+const POLISH_DIACRITIC_REGEX = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
+const COMMON_POLISH_TOKENS = new Set([
+  'nie', 'jest', 'czy', 'jak', 'sie', 'się', 'znaczy', 'kiedy', 'dlaczego',
+  'czas', 'uzywamy', 'używamy', 'zdaniu', 'czyli', 'poniewaz', 'ponieważ',
+  'chodzi', 'przyklad', 'przykład', 'oznacza', 'polsku', 'angielsku', 'mowimy',
+  'mówimy', 'czasu', 'czasownik', 'forma', 'krotko', 'krótko', 'wytlumacze',
+  'wytłumaczę', 'zrozumiec', 'zrozumieć', 'chodziło', 'chodzilo', 'tutaj',
+  'wtedy', 'zawsze', 'przeszlosci', 'przeszłości', 'teraz', 'jesli', 'jeśli',
+  'albo', 'bardzo', 'dobrze', 'tylko', 'przez', 'przed', 'ktory', 'który'
+]);
+
+/**
+ * Automatically detects whether a sentence/segment is in Polish so the TTS engine
+ * can seamlessly switch to a native Polish voice (pl-PL) for explanations and
+ * return to the selected English voice (en-US / en-GB) for English sentences.
+ */
+export function isPolishSegment(text: string): boolean {
+  if (!text) return false;
+  if (POLISH_DIACRITIC_REGEX.test(text)) return true;
+  const tokens = text
+    .toLowerCase()
+    .replace(/[^a-ząćęłńóśźż\s]/gi, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (tokens.length === 0) return false;
+  let polishHits = 0;
+  for (const tok of tokens) {
+    if (COMMON_POLISH_TOKENS.has(tok)) {
+      polishHits++;
+      if (polishHits >= 2) return true;
+    }
+  }
+  return tokens.length <= 3 && polishHits >= 1;
+}
+
+function resolveBestPolishVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  if (!voices || voices.length === 0) return null;
+  const plVoices = voices.filter((v) => /^pl([-_]|$)/i.test((v.lang || '').trim()));
+  if (plVoices.length === 0) return null;
+
+  const scorePlVoice = (v: SpeechSynthesisVoice): number => {
+    const name = (v.name || '').toLowerCase();
+    let score = 0;
+    if (name.includes('natural') || name.includes('neural')) score += 60;
+    if (name.includes('google') && name.includes('polski')) score += 55;
+    if (name.includes('zofia') || name.includes('marek') || name.includes('agnieszka')) score += 50;
+    if (name.includes('online') || name.includes('premium') || name.includes('enhanced')) score += 35;
+    if (name.includes('paulina') || name.includes('krzysztof') || name.includes('ewa')) score += 25;
+    if (!v.localService) score += 10;
+    return score;
+  };
+
+  return [...plVoices].sort((a, b) => scorePlVoice(b) - scorePlVoice(a))[0] || plVoices[0];
+}
+
 function buildUtterance(
   text: string,
   accent: 'american' | 'british' = 'american',
@@ -190,6 +245,27 @@ function buildUtterance(
   const utterance = new SpeechSynthesisUtterance(text);
   const safeVoiceURI = voiceURI.startsWith('gemini:') ? '' : voiceURI;
   const voices = window.speechSynthesis.getVoices();
+  const isPolish = isPolishSegment(text);
+
+  if (isPolish) {
+    const plVoice = resolveBestPolishVoice(voices);
+    const storedPitch = getStoredSpeechPitch();
+    const effectivePitch =
+      typeof pitch === 'number'
+        ? pitch
+        : typeof storedPitch === 'number'
+        ? storedPitch
+        : 1.0;
+
+    utterance.rate = Math.min(2, Math.max(0.5, rate || 1.0));
+    utterance.pitch = Math.min(2, Math.max(0.5, effectivePitch));
+    utterance.lang = plVoice?.lang || 'pl-PL';
+    if (plVoice) {
+      utterance.voice = plVoice;
+    }
+    return utterance;
+  }
+
   const { voice: selectedVoice, preset, lang } = resolveVoiceForSpeech(voices, safeVoiceURI, accent);
 
   const storedPitch = getStoredSpeechPitch();
@@ -238,6 +314,29 @@ function splitLongChunk(text: string): string[] {
   return parts;
 }
 
+/**
+ * Splits a multi-sentence message into language-homogeneous chunks (PL vs EN)
+ * so bilingual responses switch cleanly between Polish and English voices.
+ */
+function splitBilingualSentences(text: string): string[] {
+  const rawSentences = text
+    .replace(/\s+/g, ' ')
+    .trim()
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (rawSentences.length <= 1) return splitLongChunk(text);
+  const hasMixedLangs =
+    rawSentences.some((s) => isPolishSegment(s)) &&
+    rawSentences.some((s) => !isPolishSegment(s));
+  if (!hasMixedLangs) return splitLongChunk(text);
+  const result: string[] = [];
+  for (const s of rawSentences) {
+    result.push(...splitLongChunk(s));
+  }
+  return result;
+}
+
 export function speakText(
   text: string,
   accent: 'american' | 'british' = 'american',
@@ -254,6 +353,23 @@ export function speakText(
   const cleanText = text.trim();
   if (!cleanText) {
     callbacks?.onEnd?.();
+    return;
+  }
+
+  const segments = splitBilingualSentences(cleanText);
+  if (segments.length > 1) {
+    const streamer = createStreamingSpeaker({
+      accent,
+      rate,
+      voiceURI,
+      pitch,
+      onStart: callbacks?.onStart,
+      onAllEnd: callbacks?.onEnd,
+    });
+    for (const seg of segments) {
+      streamer.pushDelta(seg.endsWith('.') || seg.endsWith('!') || seg.endsWith('?') ? `${seg} ` : `${seg}. `);
+    }
+    streamer.finish();
     return;
   }
 

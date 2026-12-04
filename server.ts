@@ -1313,24 +1313,28 @@ Return ONLY valid JSON matching this structure:
     }
   });
 
-  // Direct signed Android APK binary download (Samsung Galaxy S22 / Android 8.0-15)
+  // Direct signed Android APK binary download (Android 8.0-15)
   const serveAndroidApk = (_req: express.Request, res: express.Response) => {
     const candidates = [
+      path.resolve(__dirname, 'public', 'FluentBuddy-Android.apk'),
+      path.resolve(__dirname, 'android-apk', 'FluentBuddy-Android.apk'),
+      path.resolve(__dirname, 'dist', 'FluentBuddy-Android.apk'),
       path.resolve(__dirname, 'public', 'FluentBuddy-Samsung-S22.apk'),
       path.resolve(__dirname, 'android-apk', 'FluentBuddy-Samsung-S22.apk'),
       path.resolve(__dirname, 'dist', 'FluentBuddy-Samsung-S22.apk')
     ];
     const apkPath = candidates.find(p => fs.existsSync(p));
     if (!apkPath) {
-      return res.status(404).json({ error: 'Plik FluentBuddy-Samsung-S22.apk nie został jeszcze zbudowany.' });
+      return res.status(404).json({ error: 'Plik FluentBuddy-Android.apk nie został jeszcze zbudowany.' });
     }
     res.setHeader('Content-Type', 'application/vnd.android.package-archive');
-    res.setHeader('Content-Disposition', 'attachment; filename="FluentBuddy-Samsung-S22.apk"');
+    res.setHeader('Content-Disposition', 'attachment; filename="FluentBuddy-Android.apk"');
     res.setHeader('Cache-Control', 'no-cache');
     return res.sendFile(apkPath);
   };
 
   app.get('/api/download/android-apk', serveAndroidApk);
+  app.get('/FluentBuddy-Android.apk', serveAndroidApk);
   app.get('/FluentBuddy-Samsung-S22.apk', serveAndroidApk);
 
   // CORS middleware for /api/ota/* and /api/app-update/* so compiled Android APK (https://fluentbuddy.local) can fetch OTA updates directly
@@ -1376,7 +1380,9 @@ Return ONLY valid JSON matching this structure:
     try {
       const gitStatus = await getGitStatusSummary(__dirname);
       const manifest = await generateOtaManifest(__dirname);
-      const apkFile = path.resolve(__dirname, 'public', 'FluentBuddy-Samsung-S22.apk');
+      const apkAndroidFile = path.resolve(__dirname, 'public', 'FluentBuddy-Android.apk');
+      const apkLegacyFile = path.resolve(__dirname, 'public', 'FluentBuddy-Samsung-S22.apk');
+      const apkFile = fs.existsSync(apkAndroidFile) ? apkAndroidFile : apkLegacyFile;
       const apkStats = fs.existsSync(apkFile) ? fs.statSync(apkFile) : null;
       return res.json({
         version: APP_RELEASE_VERSION,
