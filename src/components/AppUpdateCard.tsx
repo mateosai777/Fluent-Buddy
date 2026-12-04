@@ -109,11 +109,12 @@ function getEffectiveInstalledVersion(): string {
     if (stored) {
       return stored;
     }
-    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, BUNDLED_APP_VERSION);
+    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, '3.21.6');
+    return '3.21.6';
   } catch {
     // ignore
   }
-  return BUNDLED_APP_VERSION;
+  return '3.21.6';
 }
 
 export const AppUpdateCard: React.FC = () => {
