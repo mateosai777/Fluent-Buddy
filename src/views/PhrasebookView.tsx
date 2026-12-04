@@ -24,6 +24,7 @@ import {
   Zap,
   Flame
 } from 'lucide-react';
+import { ScrollablePillsBar } from '../components/ScrollablePillsBar';
 import {
   EnglishLevel,
   ExaminerLevel,
@@ -1074,7 +1075,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
       </div>
 
       {/* Category Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 -mx-1 px-1">
+      <ScrollablePillsBar className="py-0.5">
         {categoryTabs.map(cat => {
           const isActive = categoryFilter === cat;
           const catKey = `phrasebook.cat.${cat}` as const;
@@ -1096,7 +1097,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
             </button>
           );
         })}
-      </div>
+      </ScrollablePillsBar>
 
       {/* Search Input + Hide English Toggle */}
       <div className="flex flex-col sm:flex-row sm:items-center gap-3">

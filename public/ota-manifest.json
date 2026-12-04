@@ -1,9 +1,9 @@
 {
-  "version": "3.21.9",
-  "buildNumber": 3290,
-  "buildLabel": "041226-1105",
-  "builtAt": "2026-12-04T11:10:09.040Z",
-  "commitHash": "89cfeac",
+  "version": "3.21.10",
+  "buildNumber": 3295,
+  "buildLabel": "041226-1145",
+  "builtAt": "2026-12-04T12:15:46.012Z",
+  "commitHash": "e0dcf15",
   "githubRepo": "mateosai777/Fluent-Buddy",
   "githubBranch": "main",
   "files": [
@@ -18,24 +18,29 @@
       "size": 1844
     },
     {
-      "path": "assets/AnalyticsView-Z_L6OL3w.js",
-      "sha256": "d56a04abf78d20407044ce67cfe732729f5cf84b779bb9bf735568995d5fab26",
-      "size": 42840
+      "path": "assets/AnalyticsView-Diq7g9VT.js",
+      "sha256": "8eea7745e236ad748f7765b63be8c727bbc631213778968de55c2c08484497d1",
+      "size": 42812
     },
     {
-      "path": "assets/CustomTopicsView-CeRELrmv.js",
-      "sha256": "7517a1be0b15099cabc5e8c5b4eb453709b971c3b581b84367afa8b162f9416f",
-      "size": 8649
+      "path": "assets/CustomTopicsView-YRjZEd99.js",
+      "sha256": "fcaf0a6728c2feeb3ea1930a30b211eb50a9cc9b8adf8515bbf4ed5440b832df",
+      "size": 8682
     },
     {
-      "path": "assets/ScenariosView-D94jyh8a.js",
-      "sha256": "c111316171f791ab2344e9839dd1b794b071c6ada9bff2bd2d72297f45614e86",
-      "size": 21003
+      "path": "assets/ScenariosView-L3y_yvwr.js",
+      "sha256": "e9ef560a49c4067553dc361064fcfdb0033877fb876eb5672f7f3e3f93fac569",
+      "size": 20999
     },
     {
-      "path": "assets/SettingsView-DogwMhsC.js",
-      "sha256": "8a7a86eee8b10b038c702b2d5f7811e204e43c7dab725e7c0ff9a57382bb2fa7",
-      "size": 152329
+      "path": "assets/SettingsView-iGRUon56.js",
+      "sha256": "565673045ecd93a455cbf7f0324be2b5c3c6758e51e3e0771c477aed99ec1290",
+      "size": 152373
+    },
+    {
+      "path": "assets/aiService-B0rOFdZ0.js",
+      "sha256": "4fe04885febb2164906cbbc5a372bce6d63fd3253d15ec9f75c031e13c131b4e",
+      "size": 56329
     },
     {
       "path": "assets/aistudio/Paste_November_27__2026_-_11_50AM_b560fd97",
@@ -56,6 +61,11 @@
       "path": "assets/aistudio/image_5e09e928.png",
       "sha256": "5e09e92857a64917ac4899203bae72e8e6c658ec9c1ae58c98b7e313f5b4ef55",
       "size": 1698
+    },
+    {
+      "path": "assets/aistudio/image_6d01c08f.png",
+      "sha256": "6d01c08f978a2fccbc85af814ed4b035f6ff765016ae240c65c821eb8c75960b",
+      "size": 5645
     },
     {
       "path": "assets/aistudio/image_8d9078e9.png",
@@ -83,19 +93,19 @@
       "size": 71854
     },
     {
-      "path": "assets/circle-alert-B1BJyioS.js",
-      "sha256": "5e90e0cd7a44ac3dfc67ab22ac045f508ee2bccd35d641f3e30bb21245b3c0bb",
-      "size": 240
+      "path": "assets/circle-alert-D0afpQop.js",
+      "sha256": "f284fa8c71f91b813fabd51aa0a37aeee7b9524d8c7d5e031e9defd93fde48fe",
+      "size": 243
     },
     {
-      "path": "assets/index-DxNeiu4T.js",
-      "sha256": "b67a5b567d4b6bc33608e75b242e8d41471c8460f2d03d0494be7ae2a9af9670",
-      "size": 827886
+      "path": "assets/index-BKI6osbF.css",
+      "sha256": "f9f9b3684abe36040eeaccdfdf33afab2c6baf099632b1fb720fa47987d6a6a4",
+      "size": 122600
     },
     {
-      "path": "assets/index-vPXNP947.css",
-      "sha256": "a25f65df670d2ab7eff92d208862e22f1b66b6e9e0928618d4c3851ea4e3c4de",
-      "size": 122195
+      "path": "assets/index-CIy28rTu.js",
+      "sha256": "cc53ac6d099d2d24296e665b4a2ec468341de65e789755392c711ad6d602b5fb",
+      "size": 774606
     },
     {
       "path": "icon.svg",
@@ -104,8 +114,8 @@
     },
     {
       "path": "index.html",
-      "sha256": "0f5ece5bbe0639df3e4b7bc5a9f4ffc813a110dcef2269cf5c9475e157e12526",
-      "size": 1594
+      "sha256": "900d039e5f7bfa1f8c1205b9555d9eefe0bbb0100bb166166bbaa5b908ef23c7",
+      "size": 1674
     },
     {
       "path": "manifest.webmanifest",
@@ -144,8 +154,8 @@
     },
     {
       "path": "sw.js",
-      "sha256": "75569f2af5a708caa4ab6ddf16a3ffc672d6aeb22e9c63f12708ac1353d02d15",
-      "size": 1879
+      "sha256": "040b39340eaba79210124626d1fef6752e52ade4eb936049118c33b2bd477fa4",
+      "size": 1930
     },
     {
       "path": "twa-manifest.json",

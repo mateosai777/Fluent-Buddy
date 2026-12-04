@@ -37,6 +37,7 @@ import {
   SessionMistake,
   AIProvider
 } from '../types';
+import { getQuickWordTranslation } from '../utils/wordTranslations';
 import type {
   BuddySettings,
   BuddyMemory,
@@ -1869,9 +1870,12 @@ export const AiBuddyView: React.FC<AiBuddyViewProps> = ({
                         : 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-300/80 dark:border-amber-700/70 text-slate-900 dark:text-amber-100'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                       <BookOpen className="w-3.5 h-3.5 shrink-0 opacity-80" />
-                      <span className="font-bold truncate">"{selectedTextCombined}"</span>
+                      <span className="font-bold">"{selectedTextCombined}"</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-md bg-white/20 dark:bg-black/30 font-semibold">
+                        → {getQuickWordTranslation(selectedTextCombined)}
+                      </span>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button

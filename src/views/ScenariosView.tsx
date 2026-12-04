@@ -4,6 +4,7 @@ import { EnglishLevel, ScenarioItem, UserPreferences } from '../types';
 import type { ActiveScenarioContext } from '../types/buddy';
 import { speakText } from '../services/aiService';
 import { useLanguage } from '../i18n/LanguageContext';
+import { ScrollablePillsBar } from '../components/ScrollablePillsBar';
 import { getResolvedAppearance } from '../utils/appearance';
 
 interface ScenariosViewProps {
@@ -436,7 +437,7 @@ export const ScenariosView: React.FC<ScenariosViewProps> = ({
       )}
 
       {/* Category Filter Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1">
+      <ScrollablePillsBar className="py-0.5">
         {categories.map(cat => (
           <button
             key={cat}
@@ -451,7 +452,7 @@ export const ScenariosView: React.FC<ScenariosViewProps> = ({
             {cat}
           </button>
         ))}
-      </div>
+      </ScrollablePillsBar>
 
       {/* Scenario Cards Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
