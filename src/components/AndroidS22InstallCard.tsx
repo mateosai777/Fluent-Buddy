@@ -82,7 +82,7 @@ export const AndroidS22InstallCard: React.FC = () => {
               <div className="space-y-1.5">
                 <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-extrabold uppercase tracking-wider">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>FluentBuddy-Samsung-S22.apk · v3.21.6 · 1,9 MB</span>
+                  <span>FluentBuddy-Samsung-S22.apk · v3.21.7 · 2,7 MB</span>
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-white leading-relaxed">
                   {isEn

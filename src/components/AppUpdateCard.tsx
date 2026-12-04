@@ -19,7 +19,7 @@ const DEFAULT_OTA_SERVER_URL =
 const SHARED_OTA_SERVER_URL =
   'https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
 
-export const BUNDLED_APP_VERSION = '3.21.6';
+export const BUNDLED_APP_VERSION = '3.21.7';
 
 const STORAGE_OTA_SNAPSHOT_KEY = 'fluent_buddy_ota_files_snapshot_v1';
 const STORAGE_OTA_COMMIT_KEY = 'fluent_buddy_ota_commit_v1';
@@ -92,31 +92,28 @@ export function compareVersions(v1: string, v2: string): number {
 }
 
 function getEffectiveInstalledVersion(): string {
-  let highest = BUNDLED_APP_VERSION;
-  try {
-    const stored = cleanVersionString(localStorage.getItem(STORAGE_INSTALLED_VER_KEY) || '');
-    if (stored && compareVersions(stored, highest) > 0) {
-      highest = stored;
-    }
-  } catch {
-    // ignore
-  }
   try {
     if (isStandaloneAndroidApk() && window.AndroidNativeApp?.getVersionName) {
       const nativeVer = cleanVersionString(window.AndroidNativeApp.getVersionName() || '');
-      if (nativeVer && compareVersions(nativeVer, highest) > 0) {
-        highest = nativeVer;
+      const storedApkVer = cleanVersionString(localStorage.getItem(STORAGE_INSTALLED_VER_KEY) || '');
+      if (nativeVer && storedApkVer) {
+        return compareVersions(storedApkVer, nativeVer) > 0 ? storedApkVer : nativeVer;
       }
+      if (nativeVer) return nativeVer;
     }
   } catch {
     // ignore
   }
   try {
-    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, highest);
+    const stored = cleanVersionString(localStorage.getItem(STORAGE_INSTALLED_VER_KEY) || '');
+    if (stored) {
+      return stored;
+    }
+    localStorage.setItem(STORAGE_INSTALLED_VER_KEY, BUNDLED_APP_VERSION);
   } catch {
     // ignore
   }
-  return highest;
+  return BUNDLED_APP_VERSION;
 }
 
 export const AppUpdateCard: React.FC = () => {
@@ -414,13 +411,13 @@ export const AppUpdateCard: React.FC = () => {
           const m = await localRes.json();
           const mVer = cleanVersionString(m.version || BUNDLED_APP_VERSION);
           const curVer = getEffectiveInstalledVersion();
-          if (mVer && compareVersions(mVer, curVer) > 0) {
+          if (isApk && mVer && compareVersions(mVer, curVer) > 0) {
             localStorage.setItem(STORAGE_INSTALLED_VER_KEY, mVer);
             setInstalledVersion(mVer);
           }
           latestStatus = {
             version: getEffectiveInstalledVersion(),
-            buildNumber: m.buildNumber || 3260,
+            buildNumber: m.buildNumber || 3270,
             builtAt: m.builtAt || '',
             trackedFilesCount: Array.isArray(m.files) ? m.files.length : 0,
             git: {
