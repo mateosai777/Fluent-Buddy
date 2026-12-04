@@ -82,11 +82,11 @@ const min = String(now.getMinutes()).padStart(2, '0');
 const buildLabel = `${dd}${mm}${yy}-${hh}${min}`;
 
 const manifest = {
-  version: "3.21.8",
-  buildNumber: 3280,
+  version: "3.21.9",
+  buildNumber: 3290,
   buildLabel,
   builtAt: now.toISOString(),
-  commitHash: `v3.21.8-${buildLabel}`,
+  commitHash: `v3.21.9-${buildLabel}`,
   githubRepo: "mateosai777/Fluent-Buddy",
   githubBranch: "main",
   files: walk(distDir, distDir)

@@ -19,7 +19,7 @@ const DEFAULT_OTA_SERVER_URL =
 const SHARED_OTA_SERVER_URL =
   'https://ais-pre-zmkm3usybkxtwbqoxp6lb4-524543330935.europe-west2.run.app';
 
-export const BUNDLED_APP_VERSION = '3.21.8';
+export const BUNDLED_APP_VERSION = '3.21.9';
 
 const STORAGE_OTA_SNAPSHOT_KEY = 'fluent_buddy_ota_files_snapshot_v1';
 const STORAGE_OTA_COMMIT_KEY = 'fluent_buddy_ota_commit_v1';

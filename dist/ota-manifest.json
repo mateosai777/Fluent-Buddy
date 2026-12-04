@@ -1,9 +1,9 @@
 {
-  "version": "3.21.8",
-  "buildNumber": 3280,
-  "buildLabel": "041226-0924",
-  "builtAt": "2026-12-04T11:05:36.376Z",
-  "commitHash": "7743699",
+  "version": "3.21.9",
+  "buildNumber": 3290,
+  "buildLabel": "041226-1105",
+  "builtAt": "2026-12-04T11:10:09.040Z",
+  "commitHash": "89cfeac",
   "githubRepo": "mateosai777/Fluent-Buddy",
   "githubBranch": "main",
   "files": [
@@ -18,23 +18,23 @@
       "size": 1844
     },
     {
-      "path": "assets/AnalyticsView-bPOWo-mH.js",
-      "sha256": "8c3a9f9c157a55f707f11524a8b1d8014ff11c6c0ffb21a29bb048cdc9836164",
+      "path": "assets/AnalyticsView-Z_L6OL3w.js",
+      "sha256": "d56a04abf78d20407044ce67cfe732729f5cf84b779bb9bf735568995d5fab26",
       "size": 42840
     },
     {
-      "path": "assets/CustomTopicsView-CR0OKLro.js",
-      "sha256": "5ddac3b407733da296304e9a9c45c673831ca5ea6ca1fe11e2944a54edeb1440",
+      "path": "assets/CustomTopicsView-CeRELrmv.js",
+      "sha256": "7517a1be0b15099cabc5e8c5b4eb453709b971c3b581b84367afa8b162f9416f",
       "size": 8649
     },
     {
-      "path": "assets/ScenariosView-CfYCmhn9.js",
-      "sha256": "ef20e6c4afb299dbc0fdd520c7b2982b3718fdf2c241e75c43c42eeb6d57a330",
+      "path": "assets/ScenariosView-D94jyh8a.js",
+      "sha256": "c111316171f791ab2344e9839dd1b794b071c6ada9bff2bd2d72297f45614e86",
       "size": 21003
     },
     {
-      "path": "assets/SettingsView-NLwA7UH8.js",
-      "sha256": "cf377e71a9e0ad5fe67776e7361006dd38a4e20a126ce05a0f59e7dfd347e0d6",
+      "path": "assets/SettingsView-DogwMhsC.js",
+      "sha256": "8a7a86eee8b10b038c702b2d5f7811e204e43c7dab725e7c0ff9a57382bb2fa7",
       "size": 152329
     },
     {
@@ -83,13 +83,13 @@
       "size": 71854
     },
     {
-      "path": "assets/circle-alert-xbgQz9wj.js",
-      "sha256": "c6642ade815ebbfb877d727e7ee65a16dfcb0e49af6fa298ee6b6038d8d0a7bd",
+      "path": "assets/circle-alert-B1BJyioS.js",
+      "sha256": "5e90e0cd7a44ac3dfc67ab22ac045f508ee2bccd35d641f3e30bb21245b3c0bb",
       "size": 240
     },
     {
-      "path": "assets/index-B-WvhQf4.js",
-      "sha256": "7c4b96b0328ed9fc0415ac33092a39fcf9776caf851b4023be4de9491377618d",
+      "path": "assets/index-DxNeiu4T.js",
+      "sha256": "b67a5b567d4b6bc33608e75b242e8d41471c8460f2d03d0494be7ae2a9af9670",
       "size": 827886
     },
     {
@@ -104,7 +104,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "c32678a4afe2d7fa6a2bae2b4110e76f4b4ce142cde6c0462b516aada2c63709",
+      "sha256": "0f5ece5bbe0639df3e4b7bc5a9f4ffc813a110dcef2269cf5c9475e157e12526",
       "size": 1594
     },
     {
@@ -144,7 +144,7 @@
     },
     {
       "path": "sw.js",
-      "sha256": "86f97c5266c600e88b11dc50eaaec830c2705ee5f9607536bd14d364328385cd",
+      "sha256": "75569f2af5a708caa4ab6ddf16a3ffc672d6aeb22e9c63f12708ac1353d02d15",
       "size": 1879
     },
     {

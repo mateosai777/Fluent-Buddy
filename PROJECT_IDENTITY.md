@@ -2,8 +2,8 @@
 
 > **Nazwa aplikacji:** Fluent Buddy – AI English Speaking Coach  
 > **Identyfikator Apletu (Applet ID):** `a29ff582-22cd-4735-bce4-1c4fa047887d`  
-> **Wersja specyfikacji:** `v3.21.8` (Build `041226-0924`)  
-> **Ostatnia aktualizacja:** `2026-12-04 09:24`  
+> **Wersja specyfikacji:** `v3.21.9` (Build `041226-1105`)  
+> **Ostatnia aktualizacja:** `2026-12-04 11:05`  
 > **Punkt przywracania (Backup archiwum przed Etapem 19):** `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` (instrukcja przywrócenia 1 komendą w [`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))  
 > **Powiązane dokumenty identyfikacyjne:**  
 > - [`/CLAUDE.md`](./CLAUDE.md) — Instrukcje operacyjne i reguły nienaruszalne dla Claude AI / Asystentów AI  
