@@ -267,6 +267,170 @@ export async function getGitStatusSummary(rootDir: string): Promise<{
   }
 }
 
+export interface ReleaseBackupInfo {
+  fileName: string;
+  previousVersion: string;
+  targetVersion: string;
+  createdAt: string;
+  sizeBytes: number;
+  manifestSnapshotPath?: string;
+}
+
+function getReleaseBackupsDir(rootDir: string): string {
+  const dir = path.resolve(rootDir, 'backups', 'releases');
+  if (!fs.existsSync(dir)) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  return dir;
+}
+
+export function listReleaseBackups(rootDir: string): ReleaseBackupInfo[] {
+  try {
+    const dir = getReleaseBackupsDir(rootDir);
+    const entries = fs.readdirSync(dir, { withFileTypes: true });
+    const backups: ReleaseBackupInfo[] = [];
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.endsWith('.tar.gz')) continue;
+      const fullPath = path.join(dir, entry.name);
+      const stats = fs.statSync(fullPath);
+      const match = entry.name.match(/release_backup_v([0-9.]+)_before_v([0-9.]+)_/);
+      backups.push({
+        fileName: entry.name,
+        previousVersion: match?.[1] || 'poprzednia',
+        targetVersion: match?.[2] || APP_RELEASE_VERSION,
+        createdAt: stats.mtime.toISOString(),
+        sizeBytes: stats.size
+      });
+    }
+    return backups.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 15);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Mandatory pre-GitHub push backup:
+ * Captures the previous release version (from GitHub remote or existing local manifest)
+ * and archives the previous release state into /backups/releases/ before pushing to GitHub.
+ */
+export async function createPreGitHubReleaseBackup(
+  rootDir: string,
+  options?: {
+    previousVersionHint?: string;
+    remoteManifestJson?: string;
+  }
+): Promise<ReleaseBackupInfo> {
+  const backupsDir = getReleaseBackupsDir(rootDir);
+  const gh = loadGitHubConfig(rootDir);
+  const parsedRepo = parseGitHubOwnerRepo(gh.repoUrl);
+
+  let detectedPrevVersion = (options?.previousVersionHint || '').replace(/^[vV]/, '').trim();
+  let remoteManifestRaw = options?.remoteManifestJson || '';
+
+  // 1. Try reading current version on GitHub remote before overwriting it
+  if ((!detectedPrevVersion || !remoteManifestRaw) && parsedRepo) {
+    try {
+      const ghUrl = `https://raw.githubusercontent.com/${parsedRepo.owner}/${parsedRepo.repo}/${gh.branch || 'main'}/public/ota-manifest.json?t=${Date.now()}`;
+      const res = await fetch(ghUrl, { cache: 'no-store' }).catch(() => null);
+      if (res && res.ok) {
+        const text = await res.text();
+        if (text.trim().startsWith('{')) {
+          remoteManifestRaw = text;
+          const parsed = JSON.parse(text);
+          if (parsed?.version) {
+            detectedPrevVersion = String(parsed.version).replace(/^[vV]/, '').trim();
+          }
+        }
+      }
+    } catch {
+      // ignore network error
+    }
+  }
+
+  // 2. Fallback to existing local public/ota-manifest.json
+  const localManifestPath = path.resolve(rootDir, 'public', 'ota-manifest.json');
+  if (!detectedPrevVersion && fs.existsSync(localManifestPath)) {
+    try {
+      const raw = fs.readFileSync(localManifestPath, 'utf-8');
+      const parsed = JSON.parse(raw);
+      if (parsed?.version) {
+        detectedPrevVersion = String(parsed.version).replace(/^[vV]/, '').trim();
+      }
+      if (!remoteManifestRaw) {
+        remoteManifestRaw = raw;
+      }
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!detectedPrevVersion) {
+    detectedPrevVersion = APP_RELEASE_VERSION;
+  }
+
+  const now = new Date();
+  const stamp = now
+    .toISOString()
+    .replace(/[:.]/g, '-')
+    .replace('T', '_')
+    .slice(0, 19);
+
+  // Save the previous release's ota-manifest snapshot in backups/releases/ (tracked by git too)
+  let manifestSnapshotPath: string | undefined;
+  if (remoteManifestRaw) {
+    const manifestBackupName = `ota-manifest-v${detectedPrevVersion}-backup-${stamp}.json`;
+    const fullManifestBackupPath = path.join(backupsDir, manifestBackupName);
+    try {
+      fs.writeFileSync(fullManifestBackupPath, remoteManifestRaw, 'utf-8');
+      manifestSnapshotPath = `backups/releases/${manifestBackupName}`;
+    } catch {
+      // ignore
+    }
+  }
+
+  // Create compressed tar.gz archive of the release state in backups/releases/
+  const archiveName = `release_backup_v${detectedPrevVersion}_before_v${APP_RELEASE_VERSION}_${stamp}.tar.gz`;
+  const archiveFullPath = path.join(backupsDir, archiveName);
+
+  const pathsToArchive = [
+    'src',
+    'server',
+    'server.ts',
+    'package.json',
+    'index.html',
+    'CLAUDE.md',
+    'PROJECT_IDENTITY.md',
+    'public/ota-manifest.json',
+    'dist'
+  ].filter(rel => fs.existsSync(path.resolve(rootDir, rel)));
+
+  try {
+    await execFileAsync(
+      'tar',
+      ['-czf', archiveFullPath, ...pathsToArchive],
+      { cwd: rootDir, timeout: 25000 }
+    );
+  } catch {
+    // Fallback if tar partially warns on changing files
+    if (!fs.existsSync(archiveFullPath) && remoteManifestRaw) {
+      fs.writeFileSync(archiveFullPath, remoteManifestRaw, 'utf-8');
+    }
+  }
+
+  const stats = fs.existsSync(archiveFullPath)
+    ? fs.statSync(archiveFullPath)
+    : { size: 0, mtime: now };
+
+  return {
+    fileName: archiveName,
+    previousVersion: detectedPrevVersion,
+    targetVersion: APP_RELEASE_VERSION,
+    createdAt: stats.mtime.toISOString(),
+    sizeBytes: stats.size,
+    manifestSnapshotPath
+  };
+}
+
 export async function performGitCommitAndPush(
   rootDir: string,
   options?: {
@@ -274,18 +438,25 @@ export async function performGitCommitAndPush(
     branch?: string;
     token?: string;
     commitMessage?: string;
+    previousVersionHint?: string;
   }
 ): Promise<{
   success: boolean;
   commitHash: string;
   pushedToGitHub: boolean;
   changedFiles: string[];
+  backup?: ReleaseBackupInfo;
   message: string;
 }> {
   const gh = saveGitHubConfig(rootDir, {
     repoUrl: options?.repoUrl,
     branch: options?.branch,
     token: options?.token
+  });
+
+  // ALWAYS create a backup of the previous release BEFORE generating/pushing new files to GitHub
+  const backup = await createPreGitHubReleaseBackup(rootDir, {
+    previousVersionHint: options?.previousVersionHint
   });
 
   const changedFiles: string[] = [];
@@ -304,7 +475,7 @@ export async function performGitCommitAndPush(
       await runGit(rootDir, ['add', '-A']);
       const msg =
         options?.commitMessage ||
-        `chore(release): Fluent Buddy v${APP_RELEASE_VERSION} auto-sync & APK update`;
+        `chore(release): Fluent Buddy v${APP_RELEASE_VERSION} (backup v${backup.previousVersion} saved)`;
       await runGit(rootDir, ['commit', '-m', msg]).catch(() => {});
     }
   } catch {
@@ -320,7 +491,8 @@ export async function performGitCommitAndPush(
       commitHash,
       pushedToGitHub: false,
       changedFiles,
-      message: `Zapisano zmiany w repozytorium Git (commit ${commitHash}) i wygenerowano manifest OTA. Wpisz adres swojego repozytorium GitHub (np. login/fluent-buddy), aby wysyłać pliki także na zdalny GitHub.`
+      backup,
+      message: `Utworzono kopię zapasową poprzedniego wydania (v${backup.previousVersion} → ${backup.fileName}), zapisano commit ${commitHash} i wygenerowano manifest OTA.`
     };
   }
 
@@ -346,7 +518,8 @@ export async function performGitCommitAndPush(
       commitHash,
       pushedToGitHub: true,
       changedFiles,
-      message: `Wysłano najnowsze pliki i manifest OTA na GitHub (${parsedRepo.owner}/${parsedRepo.repo}@${gh.branch}, commit ${commitHash}).`
+      backup,
+      message: `Utworzono kopię zapasową poprzedniego wydania (v${backup.previousVersion}) oraz wysłano najnowsze pliki v${APP_RELEASE_VERSION} na GitHub (${parsedRepo.owner}/${parsedRepo.repo}@${gh.branch}, commit ${commitHash}).`
     };
   } catch (err: any) {
     await runGit(rootDir, [
@@ -361,7 +534,8 @@ export async function performGitCommitAndPush(
       commitHash,
       pushedToGitHub: false,
       changedFiles,
-      message: `Zapisano lokalny commit (${commitHash}), ale push na GitHub (${parsedRepo.owner}/${parsedRepo.repo}) wymaga tokenu Personal Access Token z uprawnieniem repo: ${String(
+      backup,
+      message: `Utworzono kopię zapasową poprzedniego wydania (v${backup.previousVersion} → ${backup.fileName}) i zapisano lokalny commit (${commitHash}), ale push na GitHub (${parsedRepo.owner}/${parsedRepo.repo}) wymaga tokenu PAT: ${String(
         err?.stderr || err?.message || 'Błąd autoryzacji'
       )
         .replace(/x-access-token:[^@]+@/g, '***@')

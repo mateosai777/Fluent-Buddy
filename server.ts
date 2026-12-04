@@ -35,7 +35,9 @@ import {
   generateOtaManifest,
   getGitStatusSummary,
   performGitCommitAndPush,
-  pullUpdatesFromGitHubAndCompare
+  pullUpdatesFromGitHubAndCompare,
+  createPreGitHubReleaseBackup,
+  listReleaseBackups
 } from './server/otaUpdate.service';
 
 dotenv.config();
@@ -1390,6 +1392,7 @@ Return ONLY valid JSON matching this structure:
         git: gitStatus,
         trackedFilesCount: manifest.files.length,
         builtAt: manifest.builtAt,
+        backups: listReleaseBackups(__dirname),
         apk: apkStats
           ? {
               exists: true,
@@ -1403,15 +1406,52 @@ Return ONLY valid JSON matching this structure:
     }
   });
 
+  // 3b. Create Pre-GitHub Release Backup endpoint (/api/app-update/backup-before-push)
+  app.post('/api/app-update/backup-before-push', async (req, res) => {
+    try {
+      const { previousVersionHint, remoteManifestJson } = req.body || {};
+      const backup = await createPreGitHubReleaseBackup(__dirname, {
+        previousVersionHint,
+        remoteManifestJson
+      });
+      return res.json({
+        success: true,
+        backup,
+        backups: listReleaseBackups(__dirname)
+      });
+    } catch (err: any) {
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Błąd tworzenia kopii zapasowej poprzedniego wydania.'
+      });
+    }
+  });
+
+  // 3c. Download Pre-GitHub Release Backup archive (/api/app-update/backup-download?file=...)
+  app.get('/api/app-update/backup-download', (req, res) => {
+    const fileName = path.basename(String(req.query.file || '').trim());
+    if (!fileName || !fileName.endsWith('.tar.gz')) {
+      return res.status(400).json({ error: 'Nieprawidłowa nazwa pliku kopii zapasowej.' });
+    }
+    const fullPath = path.resolve(__dirname, 'backups', 'releases', fileName);
+    if (!fs.existsSync(fullPath)) {
+      return res.status(404).json({ error: 'Plik kopii zapasowej nie istnieje.' });
+    }
+    res.setHeader('Content-Type', 'application/gzip');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return res.sendFile(fullPath);
+  });
+
   // 4. Push Latest Files & Release to GitHub (/api/app-update/push-github)
   app.post('/api/app-update/push-github', async (req, res) => {
     try {
-      const { repoUrl, branch, token, commitMessage } = req.body || {};
+      const { repoUrl, branch, token, commitMessage, previousVersionHint } = req.body || {};
       const result = await performGitCommitAndPush(__dirname, {
         repoUrl,
         branch,
         token,
-        commitMessage
+        commitMessage,
+        previousVersionHint
       });
       return res.json(result);
     } catch (err: any) {

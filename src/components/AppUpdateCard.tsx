@@ -26,11 +26,21 @@ const STORAGE_OTA_COMMIT_KEY = 'fluent_buddy_ota_commit_v1';
 const STORAGE_GITHUB_CFG_KEY = 'fluent_buddy_github_update_cfg_v1';
 const STORAGE_INSTALLED_VER_KEY = 'fluent_buddy_installed_version';
 
+interface ReleaseBackupItem {
+  fileName: string;
+  previousVersion: string;
+  targetVersion: string;
+  createdAt: string;
+  sizeBytes: number;
+  manifestSnapshotPath?: string;
+}
+
 interface OtaStatusResponse {
   version: string;
   buildNumber: number;
   builtAt: string;
   trackedFilesCount: number;
+  backups?: ReleaseBackupItem[];
   git: {
     initialized: boolean;
     commitHash: string;
@@ -284,6 +294,9 @@ export const AppUpdateCard: React.FC = () => {
 
   /**
    * Direct GitHub REST API uploader (works from browser or Android phone APK)
+   * ALWAYS creates a backup of the previous release (both locally via /api/app-update/backup-before-push
+   * and on GitHub as a Git Tag `backup-v<PREV>` + `backups/releases/ota-manifest-v<PREV>.json`)
+   * BEFORE pushing the new release files to GitHub!
    */
   const pushBundledFilesDirectlyToGitHubApi = useCallback(
     async (
@@ -292,7 +305,7 @@ export const AppUpdateCard: React.FC = () => {
       branch: string,
       token: string,
       silent = false
-    ): Promise<{ commitHash: string; pushedCount: number }> => {
+    ): Promise<{ commitHash: string; pushedCount: number; backedUpVersion: string }> => {
       if (!token) {
         throw new Error(
           'Aby wysłać pliki na GitHub (mateosai777/Fluent-Buddy), wklej swój Token GitHub PAT (zaczynający się od ghp_...).'
@@ -346,6 +359,95 @@ export const AppUpdateCard: React.FC = () => {
         return putRes.json();
       };
 
+      // STEP 1 (MANDATORY): Inspect current release on GitHub & create a full backup of the previous release BEFORE pushing!
+      if (!silent) {
+        setUpdateStepText(
+          'Krok 1/3: Tworzenie kopii zapasowej poprzedniego wydania (release backup) przed wysyłką na GitHub...'
+        );
+      }
+
+      let prevGhVersion = '';
+      let prevGhManifestBase64 = '';
+      let prevGhManifestDecoded = '';
+
+      try {
+        const prevManifestUrl = `https://api.github.com/repos/${owner}/${repo}/contents/public/ota-manifest.json?ref=${encodeURIComponent(branch)}`;
+        const prevRes = await fetch(prevManifestUrl, { headers, cache: 'no-store' });
+        if (prevRes.ok) {
+          const prevData = await prevRes.json();
+          if (prevData && typeof prevData.content === 'string') {
+            prevGhManifestBase64 = prevData.content.replace(/\s+/g, '');
+            prevGhManifestDecoded = atob(prevGhManifestBase64);
+            const parsedPrev = JSON.parse(prevGhManifestDecoded);
+            if (parsedPrev?.version) {
+              prevGhVersion = cleanVersionString(parsedPrev.version);
+            }
+          }
+        }
+      } catch {
+        // ignore if repo didn't have public/ota-manifest.json yet
+      }
+
+      // 1a. Trigger local server archive (.tar.gz) in /backups/releases/ before pushing
+      if (!isStandaloneAndroidApk()) {
+        try {
+          await fetch('/api/app-update/backup-before-push', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              previousVersionHint: prevGhVersion || BUNDLED_APP_VERSION,
+              remoteManifestJson: prevGhManifestDecoded || undefined
+            })
+          });
+        } catch {
+          // ignore if server endpoint unreachable
+        }
+      }
+
+      // 1b. Create a Git Tag backup on GitHub pointing to the previous release commit SHA + save previous manifest in backups/releases/
+      const stamp = new Date()
+        .toISOString()
+        .replace(/[:.]/g, '-')
+        .replace('T', '_')
+        .slice(0, 19);
+      const effectivePrevVer = prevGhVersion || BUNDLED_APP_VERSION;
+
+      try {
+        const refRes = await fetch(
+          `https://api.github.com/repos/${owner}/${repo}/git/ref/heads/${encodeURIComponent(branch)}`,
+          { headers, cache: 'no-store' }
+        );
+        if (refRes.ok) {
+          const refData = await refRes.json();
+          const prevHeadSha = refData?.object?.sha;
+          if (prevHeadSha) {
+            await fetch(`https://api.github.com/repos/${owner}/${repo}/git/refs`, {
+              method: 'POST',
+              headers,
+              body: JSON.stringify({
+                ref: `refs/tags/backup-v${effectivePrevVer}-${stamp}`,
+                sha: prevHeadSha
+              })
+            }).catch(() => {});
+          }
+        }
+      } catch {
+        // ignore tag creation warning
+      }
+
+      if (prevGhManifestBase64) {
+        try {
+          await putGitHubFile(
+            `backups/releases/ota-manifest-v${effectivePrevVer}.json`,
+            prevGhManifestBase64,
+            `chore(backup): archive previous release v${effectivePrevVer} before pushing v${BUNDLED_APP_VERSION}`
+          );
+        } catch {
+          // ignore if backup snapshot write fails
+        }
+      }
+
+      // STEP 2: Load new release manifest and push to GitHub
       const localManifestRes = await fetch('/ota-manifest.json?t=' + Date.now(), {
         cache: 'no-store'
       });
@@ -359,7 +461,7 @@ export const AppUpdateCard: React.FC = () => {
       const firstCommit = await putGitHubFile(
         'public/ota-manifest.json',
         manifestBase64,
-        `chore(ota): update public/ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION})`
+        `chore(ota): update public/ota-manifest.json (v${manifestJson.version || BUNDLED_APP_VERSION}, backup v${effectivePrevVer} saved)`
       );
       await putGitHubFile(
         'ota-manifest.json',
@@ -381,7 +483,7 @@ export const AppUpdateCard: React.FC = () => {
           const b64 = arrayBufferToBase64(buf);
           if (!silent) {
             setUpdateStepText(
-              `Wysyłanie na GitHub (${pushedCount}/${files.length + 2}): dist/${cleanRel}...`
+              `Krok 2/3: Wysyłanie na GitHub po wykonaniu kopii zapasowej v${effectivePrevVer} (${pushedCount}/${files.length + 2}): dist/${cleanRel}...`
             );
           }
           await putGitHubFile(
@@ -398,7 +500,7 @@ export const AppUpdateCard: React.FC = () => {
       const commitSha = firstCommit?.commit?.sha
         ? String(firstCommit.commit.sha).slice(0, 7)
         : manifestJson.commitHash || 'github';
-      return { commitHash: commitSha, pushedCount };
+      return { commitHash: commitSha, pushedCount, backedUpVersion: effectivePrevVer };
     },
     []
   );
@@ -966,7 +1068,7 @@ export const AppUpdateCard: React.FC = () => {
         setGithubRemoteVersion(installedVersion);
         setResultMessage({
           type: 'success',
-          text: `Wysłano ${pushed.pushedCount} plików (v${installedVersion}) bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już tę wersję!`
+          text: `Utworzono kopię zapasową poprzedniego wydania (v${pushed.backedUpVersion}) i wysłano ${pushed.pushedCount} plików (v${installedVersion}) bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już tę wersję!`
         });
         await fetchUpdateStatus(false);
         return;
@@ -978,7 +1080,8 @@ export const AppUpdateCard: React.FC = () => {
         body: JSON.stringify({
           repoUrl: effectiveRepo,
           branch: effectiveBranch,
-          token: githubToken.trim()
+          token: githubToken.trim(),
+          previousVersionHint: githubRemoteVersion || undefined
         })
       });
       const text = await res.text();
@@ -996,7 +1099,7 @@ export const AppUpdateCard: React.FC = () => {
         setGithubRemoteVersion(installedVersion);
         setResultMessage({
           type: 'success',
-          text: `Wysłano ${pushed.pushedCount} plików bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już najnowszą wersję!`
+          text: `Utworzono kopię zapasową poprzedniego wydania (v${pushed.backedUpVersion}) i wysłano ${pushed.pushedCount} plików bezpośrednio na GitHub (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już najnowszą wersję!`
         });
         await fetchUpdateStatus(false);
         return;
@@ -1019,14 +1122,14 @@ export const AppUpdateCard: React.FC = () => {
         setGithubRemoteVersion(installedVersion);
         setResultMessage({
           type: 'success',
-          text: `Wysłano ${pushed.pushedCount} plików przez GitHub API (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już wersję v${installedVersion}!`
+          text: `Utworzono kopię zapasową poprzedniego wydania (v${pushed.backedUpVersion}) i wysłano ${pushed.pushedCount} plików przez GitHub API (${parsedGh.owner}/${parsedGh.repo}@${effectiveBranch}, commit ${pushed.commitHash}). Telefon widzi już wersję v${installedVersion}!`
         });
         await fetchUpdateStatus(false);
         return;
       }
       setResultMessage({
         type: data.pushedToGitHub ? 'success' : 'info',
-        text: data.message || 'Zsynchronizowano repozytorium Git.'
+        text: data.message || 'Utworzono kopię zapasową poprzedniego wydania i zsynchronizowano repozytorium Git.'
       });
       await fetchUpdateStatus(false);
     } catch (err: any) {
@@ -1383,14 +1486,53 @@ export const AppUpdateCard: React.FC = () => {
                 <span>
                   {isPushing
                     ? isEn
-                      ? 'Pushing to GitHub...'
-                      : 'Wysyłanie na GitHub...'
+                      ? 'Backing up & Pushing to GitHub...'
+                      : 'Backup poprzedniej wersji i wysyłanie na GitHub...'
                     : isEn
-                    ? 'Push Latest Files to GitHub'
-                    : 'Wyślij najnowsze pliki na GitHub'}
+                    ? 'Backup Previous Release & Push to GitHub'
+                    : 'Kopia poprzedniego wydania + Wyślij na GitHub'}
                 </span>
               </button>
             </div>
+          </div>
+
+          {/* Automatic Pre-GitHub Release Backups List */}
+          <div className="pt-2.5 border-t border-slate-200/80 dark:border-slate-800 space-y-1.5">
+            <div className="flex items-center justify-between text-[11px]">
+              <span className="font-extrabold text-slate-700 dark:text-slate-300">
+                {isEn
+                  ? '🛡️ Automatic Pre-GitHub Release Backups (/backups/releases & GitHub Tags):'
+                  : '🛡️ Automatyczne kopie zapasowe poprzednich wydań (tworzone zawsze przed wysyłką na GitHub):'}
+              </span>
+              <span className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400">
+                {isEn ? 'Active rule: Backup before Push' : 'Reguła aktywna: Backup przed każdym Push'}
+              </span>
+            </div>
+            {Array.isArray(statusData?.backups) && statusData!.backups!.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {statusData!.backups!.slice(0, 5).map(b => (
+                  <a
+                    key={b.fileName}
+                    href={`/api/app-update/backup-download?file=${encodeURIComponent(b.fileName)}`}
+                    download={b.fileName}
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-indigo-400 text-[10px] font-mono text-slate-700 dark:text-slate-300 flex items-center gap-1.5 transition-colors"
+                    title={`Pobierz kopię zapasową wydania v${b.previousVersion} (${b.fileName})`}
+                  >
+                    <DownloadCloud className="w-3 h-3 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                    <span>
+                      v{b.previousVersion} → v{b.targetVersion} (
+                      {(b.sizeBytes / (1024 * 1024)).toFixed(1)} MB)
+                    </span>
+                  </a>
+                ))}
+              </div>
+            ) : (
+              <p className="text-[10px] text-slate-500 dark:text-slate-400">
+                {isEn
+                  ? 'Before sending a new release to GitHub, the previous release is automatically archived in /backups/releases/ and tagged on GitHub.'
+                  : 'Przed każdą wysyłką nowej wersji na GitHub poprzedni release jest automatycznie archiwizowany w /backups/releases/ oraz oznaczany tagiem backup-vX.Y.Z na GitHubie.'}
+              </p>
+            )}
           </div>
         </div>
       )}

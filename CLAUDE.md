@@ -233,7 +233,13 @@ Aplikacja posiada dwa obiekty konfiguracyjne w `localStorage`, które są **auto
 ---
 
 ### Scenariusz 5: Protokół Wydania Nowej Wersji i Aktualizacji Mobilnej OTA (OBOWIĄZKOWE PRZY KAŻDYM WYDANIU WERSJI!)
-Gdy użytkownik prosi o wydanie nowej wersji (np. `3.21.8`, `3.21.9` itd.) lub naprawę widoczności aktualizacji na urządzeniu mobilnym, **ZAWSZE** zaktualizuj jednocześnie wszystkie poniższe pliki oraz przebuduj manifesty OTA (`public/ota-manifest.json` i `dist/ota-manifest.json`):
+Gdy użytkownik prosi o wydanie nowej wersji (np. `3.21.8`, `3.21.9` itd.) lub wysłanie zmian na GitHub, **ZAWSZE** przestrzegaj poniższej procedury:
+0. **OBOWIĄZKOWA KOPIA ZAPASOWA POPRZEDNIEGO RELEASE PRZED WYSŁANIEM NA GITHUB:**
+   - **Zawsze przed wysłaniem nowej wersji na GitHub (oraz przed nadpisaniem manifestu wydania) wykonaj kopię zapasową poprzedniego wydania!**
+   - Odbywa się to automatycznie na trzech poziomach:
+     1. **W skrypcie budującym (`bash android-apk/build-apk.sh`):** Krok `0/6` odczytuje wersję poprzedniego wydania z `public/ota-manifest.json`, kopiuje poprzedni manifest do `backups/releases/ota-manifest-v<POPRZEDNIA_WERSJA>-backup-<DATA>.json` oraz tworzy pełne archiwum `backups/releases/release_backup_v<POPRZEDNIA_WERSJA>_before_v<NOWA_WERSJA>_<DATA>.tar.gz`.
+     2. **W backendzie (`createPreGitHubReleaseBackup` w `server/otaUpdate.service.ts`):** Wywoływana automatycznie na początku `performGitCommitAndPush()` (`POST /api/app-update/push-github` oraz `POST /api/app-update/backup-before-push`) przed jakimkolwiek `git commit` lub `git push`.
+     3. **W kliencie (`pushBundledFilesDirectlyToGitHubApi` w `src/components/AppUpdateCard.tsx`):** Przed wysłaniem nowych plików przez GitHub REST API odczytuje aktualny `public/ota-manifest.json` z GitHuba, tworzy na GitHubie tag `refs/tags/backup-v<POPRZEDNIA_WERSJA>-<DATA>` wskazujący na poprzedni commit, zapisuje kopię manifestu w repozytorium pod `backups/releases/ota-manifest-v<POPRZEDNIA_WERSJA>.json` oraz wywołuje lokalny backup `.tar.gz` na serwerze.
 1. **`server/otaUpdate.service.ts`:**
    - Zmień `APP_RELEASE_VERSION = 'X.Y.Z'`, `APP_RELEASE_BUILD_LABEL = 'DDMMYY-HHMM'` oraz zwiększ `APP_RELEASE_BUILD` (np. `3280`).
 2. **`src/components/AppUpdateCard.tsx`:**
@@ -247,14 +253,14 @@ Gdy użytkownik prosi o wydanie nowej wersji (np. `3.21.8`, `3.21.9` itd.) lub n
    - `android-apk/build-apk.sh` oraz `twa-manifest.json`: ustaw `APP_VERSION="X.Y.Z"`.
 5. **Obowiązkowe przebudowanie manifestów OTA (`public/ota-manifest.json` i `dist/ota-manifest.json`) oraz APK:**
    - Uruchom komendę: **`bash android-apk/build-apk.sh`** (NIE używaj interaktywnego `build-android-s22-apk.sh` z Bubblewrap!).
-   - Skrypt `android-apk/build-apk.sh` automatycznie wykonuje `npm run build`, wywołuje `generateAndWriteOtaManifest()`, zapisuje świeży `public/ota-manifest.json` i `dist/ota-manifest.json` z nową wersją `X.Y.Z` i sumami SHA-256 wszystkich plików `dist/assets/*`, a także kompiluje i podpisuje `public/FluentBuddy-Android.apk` oraz `dist/FluentBuddy-Android.apk`.
-   - Ponieważ aplikacja mobilna (`https://fluentbuddy.local`) przy sprawdzaniu aktualizacji poza sesją przeglądarki odpytuje w pierwszej kolejności publiczne repozytorium GitHub (`https://raw.githubusercontent.com/mateosai777/Fluent-Buddy/main/public/ota-manifest.json`, gdyż linki Cloud Run bez ciasteczka sesji zwracają stronę HTML `"Cookie check"`), plik `public/ota-manifest.json` musi być zawsze wygenerowany przed publikacją na GitHub (lub wysłany przyciskiem **„Wyślij vX.Y.Z na GitHub”** w karcie *Aktualizacja Aplikacji*).
+   - Skrypt `android-apk/build-apk.sh` najpierw tworzy kopię zapasową poprzedniego release w `backups/releases/`, następnie wykonuje `npm run build`, zapisuje świeży `public/ota-manifest.json` i `dist/ota-manifest.json` z nową wersją `X.Y.Z` i sumami SHA-256 wszystkich plików `dist/assets/*`, a także kompiluje i podpisuje `public/FluentBuddy-Android.apk` oraz `dist/FluentBuddy-Android.apk`.
 
 ---
 
 ## 6. Lista Kontrolna Przed Zakończeniem Każdego Zadania (Pre-Flight Checklist)
 
 Przed zgłoszeniem gotowości zmian użytkownikowi zawsze upewnij się, że:
+- [ ] **Przed wysłaniem nowej wersji na GitHub wykonano kopię zapasową poprzedniego wydania w `/backups/releases/`** (oraz snapshot/tag poprzedniego wydania na GitHubie).
 - [ ] `npm run lint` (`tsc --noEmit`) przechodzi bez ani jednego błędu TypeScript.
 - [ ] `npm run build` (`vite build`) buduje paczkę produkcyjną bez błędów.
 - [ ] Po każdej zmianie wersji uruchomiono `bash android-apk/build-apk.sh`, a pliki `public/ota-manifest.json` i `dist/ota-manifest.json` zawierają aktualny numer wersji `"version": "X.Y.Z"`.

@@ -28,6 +28,24 @@ if [ ! -f "$BT/aapt2" ] || [ ! -f "$ANDROID_JAR" ]; then
   "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-34" "build-tools;34.0.0" >/dev/null
 fi
 
+echo "0/6 Creating backup of previous release before building & pushing to GitHub..."
+mkdir -p backups/releases
+PREV_VER=$(node -e '
+try {
+  const m = JSON.parse(require("fs").readFileSync("public/ota-manifest.json", "utf8"));
+  process.stdout.write(String(m.version || "3.21.8").replace(/^v/i, ""));
+} catch {
+  process.stdout.write("previous");
+}
+')
+STAMP=$(date -u +"%Y-%m-%d_%H-%M-%S")
+if [ -f "public/ota-manifest.json" ]; then
+  cp -f "public/ota-manifest.json" "backups/releases/ota-manifest-v${PREV_VER}-backup-${STAMP}.json"
+fi
+tar -czf "backups/releases/release_backup_v${PREV_VER}_before_v3.21.8_${STAMP}.tar.gz" \
+  src server server.ts package.json index.html CLAUDE.md PROJECT_IDENTITY.md public/ota-manifest.json 2>/dev/null || true
+echo "   -> Saved previous release backup: backups/releases/release_backup_v${PREV_VER}_before_v3.21.8_${STAMP}.tar.gz"
+
 echo "1/6 Building Vite production bundle..."
 npm run build
 
