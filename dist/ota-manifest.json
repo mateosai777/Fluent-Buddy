@@ -1,9 +1,9 @@
 {
   "version": "3.21.6",
   "buildNumber": 3260,
-  "buildLabel": "041226-0846",
-  "builtAt": "2026-12-04T08:46:32.083Z",
-  "commitHash": "v3.21.6-041226-0846",
+  "buildLabel": "031226-2045",
+  "builtAt": "2026-12-04T08:59:19.449Z",
+  "commitHash": "aee3704",
   "githubRepo": "mateosai777/Fluent-Buddy",
   "githubBranch": "main",
   "files": [
@@ -13,34 +13,29 @@
       "size": 4505
     },
     {
-      "path": "FluentBuddy-Samsung-S22.apk.idsig",
-      "sha256": "1c74ac73b9096602c6b7208b01de36e95e684c5dc796be61ea5cc2c72fd57cb5",
-      "size": 30204
-    },
-    {
       "path": "apple-touch-icon.png",
       "sha256": "462c71ef4c8c707c6fa726c151167cb182670e09ec48a64f9118a795ffc151a7",
       "size": 1844
     },
     {
-      "path": "assets/AnalyticsView-CkC0DXtN.js",
-      "sha256": "8da3448a026107404cf15affe734b7dbca1b1482912dc2640aa932480e4d22e1",
-      "size": 64407
+      "path": "assets/AnalyticsView-Bm3EfFU9.js",
+      "sha256": "d4820a90a60f6a1cf0249d014e58746c70672155fb25a3e0c101fee4eee62baf",
+      "size": 42840
     },
     {
-      "path": "assets/CustomTopicsView-CLHeIp20.js",
-      "sha256": "9b74cce454d0579a130ac2469610559e9a46d478032fb1a938c4cafa8de728fa",
-      "size": 12984
+      "path": "assets/CustomTopicsView-D6OGe0BE.js",
+      "sha256": "6cfef80ab1517a1b4809d148fd422eefc52b44013753c031b90951063b461cfd",
+      "size": 8649
     },
     {
-      "path": "assets/ScenariosView-CTMFDPKw.js",
-      "sha256": "26ea3433df5c0ae2debd1920cc222429a643cd6fca62ab2316500de867494e4a",
-      "size": 25265
+      "path": "assets/ScenariosView-BH7lBRSr.js",
+      "sha256": "711d8c325fbd9d9b2129dbbc9a8edad1a8458c0e3aa74bdb6fdcd27d989ff14f",
+      "size": 21003
     },
     {
-      "path": "assets/SettingsView-B2ACznRa.js",
-      "sha256": "86186ba5aff7deaaa55e9986bb0f646b3ae1ddfedad1f317167c0ce661e4da4a",
-      "size": 195866
+      "path": "assets/SettingsView-Co_RasqK.js",
+      "sha256": "d7f870c58a4080e32007edc0b53ab51d22d729501383f0a3f13cecfbce45899c",
+      "size": 145881
     },
     {
       "path": "assets/aistudio/Paste_November_27__2026_-_11_50AM_b560fd97",
@@ -88,19 +83,19 @@
       "size": 71854
     },
     {
-      "path": "assets/circle-alert-DiEqLSYx.js",
-      "sha256": "c2ca26da6257763b3f9b803873932b244bc941766eb39810a18415969e6633e4",
+      "path": "assets/circle-alert-CG1BbvnU.js",
+      "sha256": "1dfed04009f24db48ef36caf2d06f072b1af54d019829338f35abc10c5c260ca",
       "size": 240
     },
     {
-      "path": "assets/index-BM_3JAwo.css",
-      "sha256": "82725e6db1796f976e5ded9c37d3b6d46a7eca6e135d560cccb51e821658f9d4",
-      "size": 121672
+      "path": "assets/index-C08wpgE-.css",
+      "sha256": "451bbbdb5449d898b27d94bdd6ee5a1cafe3a4e72f591e865189ac93abc8fa50",
+      "size": 122128
     },
     {
-      "path": "assets/index-D_7LciWw.js",
-      "sha256": "751e74c20f7b995f893f9afd57234de27d26dfcc3fe9ea7c45ecb26770c96fa5",
-      "size": 1110705
+      "path": "assets/index-CjQKkysn.js",
+      "sha256": "193abc5b24c592d43bea406e0aa914a5abcc78b1382a80fc4d5708b16d6bc4bf",
+      "size": 825925
     },
     {
       "path": "icon.svg",
@@ -109,7 +104,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "cb6e2e17f57052762c55741ac16cbf75df0b37e05f12b9a7f1d0188ea0f459d6",
+      "sha256": "1026241bf0c1943d751ef7273f600f7020d138c388ef518db7cefcd2d3210c41",
       "size": 1594
     },
     {
@@ -149,8 +144,8 @@
     },
     {
       "path": "sw.js",
-      "sha256": "25e0f01018734acaa70b7d5608b55875c20a76012ef535afad6e6fbbdbfb34eb",
-      "size": 4148
+      "sha256": "a8e6a3cce770019838d0eb7a9d04f5e207127d5b473e686aba7563d7d42aaefa",
+      "size": 1879
     },
     {
       "path": "twa-manifest.json",
@@ -158,9 +153,9 @@
       "size": 2697
     },
     {
-      "path": "workbox-7e5eb42b.js",
-      "sha256": "a70eee40811b30f8eecf7c64fcfb7cd7bba15943c1a63bf0d56036e0db323d04",
-      "size": 129442
+      "path": "workbox-9c191d2f.js",
+      "sha256": "04b086f1b2f4215ee4b659a7bc9c76162894abdb43fa876247bc7c0bd6fd1c37",
+      "size": 15112
     }
   ]
 }
