@@ -1,0 +1,653 @@
+import React, { useState, useRef, useMemo, useEffect, useCallback } from 'react';
+import {
+  Brain,
+  Layers,
+  Volume2,
+  Mic,
+  MicOff,
+  CheckCircle2,
+  Sparkles,
+  Loader2,
+  AlertTriangle,
+  Zap,
+  Play
+} from 'lucide-react';
+import { PhraseItem, UserPreferences } from '../types';
+import { speakText } from '../services/aiService';
+import {
+  getPatternVariantsForPhrase,
+  getMemoryHookForPhrase,
+  PatternVariantItem
+} from '../utils/lowFrictionEngine';
+import {
+  generateAiMemoryHookAndPatterns,
+  AiPhraseMemoryKitResponse,
+  transcribeBilingualAudio
+} from '../services/buddyApi';
+import { VoiceCaptureSession } from '../services/voiceCapture';
+import { useLanguage } from '../i18n/LanguageContext';
+
+interface PhraseLowFrictionDrawerProps {
+  item: PhraseItem;
+  preferences: UserPreferences;
+  showPillar2PatternDrill: boolean;
+  showPillar6MemoryHooks: boolean;
+  onPracticePhraseSuccess?: (phraseId: string, englishPhrase: string) => void;
+}
+
+const PhraseLowFrictionDrawerComponent: React.FC<PhraseLowFrictionDrawerProps> = ({
+  item,
+  preferences,
+  showPillar2PatternDrill,
+  showPillar6MemoryHooks,
+  onPracticePhraseSuccess
+}) => {
+  const { lang } = useLanguage();
+  const isEn = lang === 'en';
+
+  const [openTab, setOpenTab] = useState<'none' | 'patterns' | 'memory'>('none');
+  const [variantSetIdx, setVariantSetIdx] = useState<number>(0);
+  const [aiKit, setAiKit] = useState<AiPhraseMemoryKitResponse | null>(null);
+  const [isLoadingAi, setIsLoadingAi] = useState<boolean>(false);
+  const [autoAdvanceFlow, setAutoAdvanceFlow] = useState<boolean>(true);
+
+  // Voice practice for the 3 pattern variants
+  const [listeningVariantIdx, setListeningVariantIdx] = useState<number | null>(null);
+  const [completedVariants, setCompletedVariants] = useState<Record<number, boolean>>({});
+  const [variantTranscripts, setVariantTranscripts] = useState<Record<number, string>>({});
+  const recognitionRef = useRef<any>(null);
+  const captureSessionRef = useRef<VoiceCaptureSession | null>(null);
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const stopActiveVoiceCapture = useCallback(() => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.onresult = null;
+        recognitionRef.current.onend = null;
+        recognitionRef.current.onerror = null;
+        recognitionRef.current.stop();
+      } catch {}
+      recognitionRef.current = null;
+    }
+    if (captureSessionRef.current) {
+      try {
+        captureSessionRef.current.destroy();
+      } catch {}
+      captureSessionRef.current = null;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      stopActiveVoiceCapture();
+    };
+  }, [stopActiveVoiceCapture]);
+
+  // Lazy compute ONLY when drawer tab is actually open (0ms overhead across 200 closed phrase cards!)
+  const basePatterns = useMemo(() => {
+    if (openTab !== 'patterns') return null;
+    return getPatternVariantsForPhrase(item, variantSetIdx);
+  }, [openTab, item, variantSetIdx]);
+
+  const baseHook = useMemo(() => {
+    if (openTab !== 'memory') return null;
+    return getMemoryHookForPhrase(item);
+  }, [openTab, item]);
+
+  if (!showPillar2PatternDrill && !showPillar6MemoryHooks) {
+    return null;
+  }
+
+  const effectiveCoreEn = aiKit?.corePatternEn || basePatterns?.corePatternEn || '';
+  const effectiveVariants: PatternVariantItem[] =
+    aiKit?.variants && aiKit.variants.length === 3
+      ? aiKit.variants
+      : basePatterns?.variants || [];
+
+  const handleInstantNextLegoSet = () => {
+    stopActiveVoiceCapture();
+    setListeningVariantIdx(null);
+    setAiKit(null);
+    setCompletedVariants({});
+    setVariantTranscripts({});
+    setVariantSetIdx(prev => (prev + 1) % 3);
+  };
+
+  const handleFetchAiEnrichment = async () => {
+    if (isLoadingAi) return;
+    setIsLoadingAi(true);
+    try {
+      const res = await generateAiMemoryHookAndPatterns({
+        phrase: item.phrase,
+        translation: item.translation,
+        context: item.context,
+        cefrLevel: item.level || preferences.level,
+        apiKey: preferences.apiKey,
+        primaryModel: preferences.primaryModel,
+        fallbackModel: preferences.fallbackModel,
+        aiProvider: preferences.aiProvider,
+        groqApiKey: preferences.groqApiKey,
+        groqModel: preferences.groqModel
+      });
+      if (res) {
+        setAiKit(res);
+        setCompletedVariants({});
+        setVariantTranscripts({});
+      }
+    } finally {
+      setIsLoadingAi(false);
+    }
+  };
+
+  const evaluateSpokenMatch = (spoken: string, targetSentence: string): boolean => {
+    const targetTokens = targetSentence
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+    const spokenSet = new Set(
+      spoken
+        .toLowerCase()
+        .replace(/[^a-z0-9\s]/g, ' ')
+        .split(/\s+/)
+        .filter(Boolean)
+    );
+    const hits = targetTokens.filter(t => spokenSet.has(t)).length;
+    const ratio = targetTokens.length > 0 ? hits / targetTokens.length : 0;
+    return ratio >= 0.6 || (targetTokens.length <= 3 && hits >= Math.max(1, targetTokens.length - 1));
+  };
+
+  const markVariantDoneAndMaybeAdvance = (variantIdx: number, allVariants: PatternVariantItem[]) => {
+    setCompletedVariants(prev => {
+      const next = { ...prev, [variantIdx]: true };
+      if (next[0] && next[1] && next[2]) {
+        onPracticePhraseSuccess?.(item.id, item.phrase);
+      } else if (autoAdvanceFlow && variantIdx < 2 && !next[variantIdx + 1]) {
+        const nextIdx = variantIdx + 1;
+        const nextSentence = allVariants[nextIdx]?.english;
+        if (nextSentence) {
+          autoAdvanceTimerRef.current = setTimeout(() => {
+            handlePracticeVariantVoice(nextIdx, nextSentence, allVariants);
+          }, 280);
+        }
+      }
+      return next;
+    });
+  };
+
+  const processCapturedUtterance = async (
+    utterance: { wavBase64: string; mimeType: 'audio/wav' },
+    variantIdx: number,
+    targetSentence: string,
+    allVariants: PatternVariantItem[]
+  ) => {
+    try {
+      const res = await transcribeBilingualAudio({
+        audioBase64: utterance.wavBase64,
+        mimeType: utterance.mimeType,
+        apiKey: preferences.apiKey,
+        groqApiKey: preferences.groqApiKey,
+        aiProvider: preferences.aiProvider
+      });
+      const spoken = (res.transcript || '').trim();
+      if (spoken) {
+        setVariantTranscripts(prev => ({ ...prev, [variantIdx]: spoken }));
+        if (evaluateSpokenMatch(spoken, targetSentence)) {
+          markVariantDoneAndMaybeAdvance(variantIdx, allVariants);
+        }
+      }
+    } catch {
+      // ignore
+    }
+  };
+
+  const startWebAudioFallbackCapture = async (
+    variantIdx: number,
+    targetSentence: string,
+    allVariants: PatternVariantItem[]
+  ) => {
+    setListeningVariantIdx(variantIdx);
+    const session = new VoiceCaptureSession({
+      getSilenceTimeoutMs: () => 1100,
+      onUtteranceReady: async utterance => {
+        setListeningVariantIdx(null);
+        if (captureSessionRef.current === session) {
+          captureSessionRef.current = null;
+        }
+        session.destroy();
+        await processCapturedUtterance(utterance, variantIdx, targetSentence, allVariants);
+      },
+      onError: () => {
+        setListeningVariantIdx(null);
+      }
+    });
+    captureSessionRef.current = session;
+    const ok = await session.start();
+    if (!ok) {
+      setListeningVariantIdx(null);
+      session.destroy();
+      captureSessionRef.current = null;
+    }
+  };
+
+  const handlePracticeVariantVoice = (
+    variantIdx: number,
+    targetSentence: string,
+    allVariants: PatternVariantItem[] = effectiveVariants
+  ) => {
+    if (listeningVariantIdx === variantIdx) {
+      if (captureSessionRef.current) {
+        const activeSession = captureSessionRef.current;
+        captureSessionRef.current = null;
+        const flushed = activeSession.flushCurrentUtterance();
+        activeSession.destroy();
+        setListeningVariantIdx(null);
+        if (flushed) {
+          processCapturedUtterance(flushed, variantIdx, targetSentence, allVariants);
+        }
+        return;
+      }
+      stopActiveVoiceCapture();
+      setListeningVariantIdx(null);
+      return;
+    }
+
+    stopActiveVoiceCapture();
+
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (!SpeechRecognition) {
+      startWebAudioFallbackCapture(variantIdx, targetSentence, allVariants);
+      return;
+    }
+
+    try {
+      const rec = new SpeechRecognition();
+      recognitionRef.current = rec;
+      rec.lang = preferences.accent === 'british' ? 'en-GB' : 'en-US';
+      // Interim results ON for 0ms real-time feedback & instant completion as soon as phrase is spoken!
+      rec.interimResults = true;
+      rec.continuous = false;
+      rec.maxAlternatives = 1;
+
+      let matchedAlready = false;
+
+      rec.onstart = () => setListeningVariantIdx(variantIdx);
+
+      rec.onresult = (ev: any) => {
+        if (matchedAlready) return;
+        let combined = '';
+        for (let i = 0; i < (ev.results?.length || 0); i++) {
+          combined += ' ' + String(ev.results[i]?.[0]?.transcript || '');
+        }
+        const spoken = combined.trim();
+        if (!spoken) return;
+
+        setVariantTranscripts(prev => ({ ...prev, [variantIdx]: spoken }));
+
+        if (evaluateSpokenMatch(spoken, targetSentence)) {
+          matchedAlready = true;
+          setListeningVariantIdx(null);
+          try {
+            rec.stop();
+          } catch {}
+          markVariantDoneAndMaybeAdvance(variantIdx, allVariants);
+        }
+      };
+
+      rec.onerror = (err: any) => {
+        if (!matchedAlready && err?.error !== 'aborted') {
+          startWebAudioFallbackCapture(variantIdx, targetSentence, allVariants);
+          return;
+        }
+        setListeningVariantIdx(null);
+      };
+
+      rec.onend = () => {
+        if (!matchedAlready) {
+          setListeningVariantIdx(null);
+        }
+      };
+
+      rec.start();
+    } catch {
+      startWebAudioFallbackCapture(variantIdx, targetSentence, allVariants);
+    }
+  };
+
+  const handlePlayAllThree = () => {
+    const joined = effectiveVariants.map(v => v.english).join(' ... ');
+    speakText(
+      joined,
+      preferences.accent,
+      preferences.speechRate || 0.95,
+      preferences.selectedVoiceURI,
+      preferences.speechPitch
+    );
+  };
+
+  const doneCount = [0, 1, 2].filter(i => completedVariants[i]).length;
+
+  return (
+    <div className="pt-1 space-y-2.5">
+      {/* Compact Trigger Buttons Row */}
+      <div className="flex flex-wrap items-center gap-2">
+        {showPillar2PatternDrill && (
+          <button
+            type="button"
+            onClick={() => {
+              if (openTab === 'patterns') {
+                stopActiveVoiceCapture();
+                setListeningVariantIdx(null);
+                setOpenTab('none');
+              } else {
+                setOpenTab('patterns');
+              }
+            }}
+            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              openTab === 'patterns'
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                : 'bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200/80 dark:border-indigo-800/60 hover:bg-indigo-100'
+            }`}
+            title={
+              isEn
+                ? 'Pillar 2: Automate this phrase in 3 rapid sentence variants (Lego Chunking)'
+                : 'Filar 2: Zautomatyzuj rdzeń zwrotu w 3 szybkich wariantach (Metoda Klocków Lego)'
+            }
+          >
+            <Layers className="w-3.5 h-3.5" />
+            <span>
+              {isEn ? '🧩 3 Lego Variants' : '🧩 3 Warianty (Klocki Lego)'}
+              {doneCount > 0 ? ` (${doneCount}/3 ✓)` : ''}
+            </span>
+          </button>
+        )}
+
+        {showPillar6MemoryHooks && (
+          <button
+            type="button"
+            onClick={() => setOpenTab(prev => (prev === 'memory' ? 'none' : 'memory'))}
+            className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 border transition-colors cursor-pointer ${
+              openTab === 'memory'
+                ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                : 'bg-teal-50/70 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300 border-teal-200/80 dark:border-teal-800/60 hover:bg-teal-100'
+            }`}
+            title={
+              isEn
+                ? 'Pillar 6: Instant Memory Hook, Breath Rhythm & Polish Native Trap'
+                : 'Filar 6: Kotwica pamięciowa, rytm oddechowy i Pułapka Polaka (PL vs EN)'
+            }
+          >
+            <Brain className="w-3.5 h-3.5" />
+            <span>
+              {isEn ? '🧠 Memory Hook & Trap' : '🧠 Kotwica & Pułapka Polaka'}
+            </span>
+          </button>
+        )}
+      </div>
+
+      {/* PILLAR 2 PANEL: 3 Lego Pattern Variants */}
+      {openTab === 'patterns' && showPillar2PatternDrill && basePatterns && (
+        <div className="p-3.5 rounded-2xl bg-indigo-50/60 dark:bg-indigo-950/30 border border-indigo-200/80 dark:border-indigo-800/60 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="font-extrabold text-indigo-900 dark:text-indigo-200 flex items-center gap-1.5">
+                <Layers className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <span>
+                  {isEn
+                    ? 'Pillar 2: Pattern Chunking (Speak 3 Variants in a Row)'
+                    : 'Filar 2: Metoda Klocków Lego (Powiedz 3 warianty z tym samym rdzeniem)'}
+                </span>
+              </div>
+              <div className="text-[11px] text-indigo-700 dark:text-indigo-300 mt-0.5 font-mono">
+                {isEn ? 'Core Pattern:' : 'Rdzeń struktury:'} <strong>{effectiveCoreEn}</strong>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handlePlayAllThree}
+                className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:border-indigo-500 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                title={isEn ? 'Listen to all 3 variants' : 'Odsłuchaj płynnie warianty 1→2→3'}
+              >
+                <Play className="w-3 h-3 fill-current" />
+                <span>1→2→3</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setAutoAdvanceFlow(prev => !prev)}
+                className={`px-2.5 py-1.5 rounded-xl border text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                  autoAdvanceFlow
+                    ? 'bg-indigo-600 border-indigo-600 text-white'
+                    : 'bg-white dark:bg-slate-900 border-indigo-200 dark:border-indigo-800 text-slate-600 dark:text-slate-300'
+                }`}
+                title={
+                  isEn
+                    ? 'Auto-start microphone for next variant (1->2->3) immediately upon match'
+                    : 'Automatycznie przełączaj mikrofon na kolejny wariant (1→2→3) od razu po zaliczeniu'
+                }
+              >
+                <span>{isEn ? 'Auto 1→2→3' : 'Płynna seria 1→2→3'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleInstantNextLegoSet}
+                className="px-2.5 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-200 hover:border-amber-500 text-[11px] font-bold flex items-center gap-1 cursor-pointer"
+                title={isEn ? 'Instant 0ms next pattern set' : 'Błyskawiczny kolejny zestaw klocków (0ms)'}
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-500" />
+                <span>
+                  {isEn
+                    ? `Set #${variantSetIdx + 1}/3`
+                    : `Zestaw #${variantSetIdx + 1}/3 (0ms)`}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleFetchAiEnrichment}
+                disabled={isLoadingAi}
+                className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 hover:border-indigo-500 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              >
+                {isLoadingAi ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5" />
+                )}
+                <span>{isEn ? 'AI Variants' : 'Warianty AI'}</span>
+              </button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            {effectiveVariants.map((v, idx) => {
+              const isDone = !!completedVariants[idx];
+              const isRec = listeningVariantIdx === idx;
+              const spoken = variantTranscripts[idx];
+
+              return (
+                <div
+                  key={idx}
+                  className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 transition-colors ${
+                    isDone
+                      ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700'
+                      : isRec
+                      ? 'bg-indigo-100/80 dark:bg-indigo-950/70 border-indigo-400 dark:border-indigo-500'
+                      : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                      <span
+                        className={`w-5 h-5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 ${
+                          isDone
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-indigo-100 dark:bg-indigo-900/70 text-indigo-700 dark:text-indigo-300'
+                        }`}
+                      >
+                        {isDone ? '✓' : idx + 1}
+                      </span>
+                      <span>"{v.english}"</span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 pl-6">
+                      {v.polish}
+                    </div>
+                    {spoken && (
+                      <div className="text-[11px] text-indigo-600 dark:text-indigo-300 pl-6 italic font-medium">
+                        🎙️ "{spoken}"
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0 self-end sm:self-center">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        speakText(
+                          v.english,
+                          preferences.accent,
+                          preferences.speechRate || 0.95,
+                          preferences.selectedVoiceURI,
+                          preferences.speechPitch
+                        )
+                      }
+                      className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-100 cursor-pointer"
+                      title={isEn ? 'Listen' : 'Odsłuchaj'}
+                    >
+                      <Volume2 className="w-3.5 h-3.5" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handlePracticeVariantVoice(idx, v.english, effectiveVariants)}
+                      className={`px-3 py-1.5 rounded-xl text-[11px] font-bold flex items-center gap-1.5 cursor-pointer ${
+                        isRec
+                          ? 'bg-rose-500 text-white animate-pulse'
+                          : isDone
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                      }`}
+                    >
+                      {isRec ? (
+                        <>
+                          <MicOff className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Speak...' : 'Mów...'}</span>
+                        </>
+                      ) : isDone ? (
+                        <>
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Done' : 'Zaliczone'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Mic className="w-3.5 h-3.5" />
+                          <span>{isEn ? 'Say it' : 'Powiedz'}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {doneCount === 3 && (
+            <div className="p-2.5 rounded-xl bg-emerald-600 text-white font-bold text-center text-xs flex items-center justify-center gap-2">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {isEn
+                  ? '3/3 Variants Spoken! Structural pattern locked into muscle memory.'
+                  : '3/3 Warianty wypowiedziane! Struktura zakodowana w pamięci mięśniowej.'}
+              </span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* PILLAR 6 PANEL: Memory Hook, Breath Chunking & Polish Native Trap */}
+      {openTab === 'memory' && showPillar6MemoryHooks && baseHook && (
+        <div className="p-3.5 rounded-2xl bg-teal-50/60 dark:bg-teal-950/30 border border-teal-200/80 dark:border-teal-800/60 space-y-2.5 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="font-extrabold text-teal-900 dark:text-teal-200 flex items-center gap-1.5">
+              <Brain className="w-4 h-4 text-teal-600 dark:text-teal-400" />
+              <span>
+                {isEn
+                  ? 'Pillar 6: Zero-Effort Memory Hook & Polish Native Trap'
+                  : 'Filar 6: Kotwica Skojarzeniowa & Pułapka Polaka (Zero Wkuwania)'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleFetchAiEnrichment}
+              disabled={isLoadingAi}
+              className="px-2.5 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-teal-200 dark:border-teal-800 text-teal-700 dark:text-teal-300 hover:border-teal-500 text-[11px] font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {isLoadingAi ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Sparkles className="w-3.5 h-3.5" />
+              )}
+              <span>{isEn ? 'Deepen with AI' : 'Rozwiń kotwicę z AI'}</span>
+            </button>
+          </div>
+
+          {/* 1. Breath Chunking */}
+          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1">
+            <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              {isEn ? '1. Spoken Breath Rhythm (Chunking):' : '1. Rytm Oddechowy (Mów blokami, nie słowami):'}
+            </div>
+            <div className="font-mono font-extrabold text-sm text-indigo-600 dark:text-indigo-400">
+              {baseHook.chunking}
+            </div>
+          </div>
+
+          {/* 2. Mental Image / Association */}
+          <div className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1">
+            <div className="text-[11px] font-bold text-teal-700 dark:text-teal-300">
+              {isEn ? '2. Associative Mental Image:' : '2. Obraz Skojarzeniowy (Kotwica w głowie):'}
+            </div>
+            <p className="text-slate-700 dark:text-slate-200 leading-relaxed">
+              {aiKit?.mentalImagePl || (isEn ? baseHook.mentalImageEn : baseHook.mentalImagePl)}
+            </p>
+          </div>
+
+          {/* 3. Polish Native Trap */}
+          <div className="p-3 rounded-xl bg-amber-50/90 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/60 space-y-1.5">
+            <div className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+              <span>
+                {isEn
+                  ? '3. Typical Polish Speaker Trap vs. Natural English:'
+                  : '3. Pułapka Polaka (Kalka PL vs Naturalny Angielski):'}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5">
+              <div className="px-2.5 py-1.5 rounded-lg bg-rose-100/70 dark:bg-rose-950/60 text-rose-800 dark:text-rose-200 font-semibold">
+                {aiKit?.polishTrapWrong || baseHook.polishTrapWrong}
+              </div>
+              <div className="px-2.5 py-1.5 rounded-lg bg-emerald-100/70 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-200 font-bold">
+                {baseHook.polishTrapRight}
+              </div>
+            </div>
+            <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 pt-0.5">
+              💡{' '}
+              {aiKit?.polishTrapExplanationPl ||
+                (isEn ? baseHook.polishTrapExplanationEn : baseHook.polishTrapExplanationPl)}
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
+
+export const PhraseLowFrictionDrawer = React.memo(PhraseLowFrictionDrawerComponent);
