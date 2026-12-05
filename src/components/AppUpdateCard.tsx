@@ -26,6 +26,16 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.23.0',
+    date: '05.12.2026',
+    build: '3800 (051226-0450)',
+    title: 'Dwusilnikowe nagrywanie powtórzeń (VoiceCapture WAV + AI STT + SpeechRecognition) i oczekiwanie na ponowną próbę w „Słuchawkach w kieszeni”',
+    changes: [
+      'Zintegrowano silnik nagrywania audio 16kHz WAV (VoiceCaptureSession + AI STT Whisper/Gemini) z modułem „Słuchawki w kieszeni”, dzięki czemu po błędnej odpowiedzi lektor prosi o powtórzenie, odtwarza wzorcową wymowę i aktywnie nagrywa oraz ocenia ponowną próbę użytkownika przed przejściem do następnego zwrotu.',
+      'Dodano wizualny wskaźnik poziomu mikrofonu na żywo oraz przyciski „Zakończ nagrywanie i oceń teraz” i „Odtwórz wzorzec jeszcze raz” podczas etapu powtarzania.'
+    ]
+  },
+  {
     version: '3.22.9',
     date: '05.12.2026',
     build: '3790 (051226-0430)',
