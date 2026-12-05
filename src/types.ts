@@ -143,6 +143,8 @@ export interface UserPreferences {
   speechRate: number;
   speechPitch?: number;
   selectedVoiceURI: string;
+  selectedPolishVoiceURI?: string;
+  dailyPhrasesLimit?: number;
   completedScenarioIds?: string[];
   appearance?: Partial<AppearanceConfig>;
 }

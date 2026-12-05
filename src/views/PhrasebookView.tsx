@@ -47,6 +47,8 @@ import {
   getResolvedExaminerThresholds,
   getTodayDateKey,
   isPhraseDueToday,
+  getDailyDuePhraseIds,
+  type VocabularyProgressStats,
 } from '../utils/storage';
 import { useLanguage } from '../i18n/LanguageContext';
 import { StrictnessThresholdsEditor } from '../components/StrictnessThresholdsEditor';
@@ -56,6 +58,7 @@ import { HandsFreeAudioCoachModal } from '../components/HandsFreeAudioCoachModal
 
 interface PhrasebookViewProps {
   phrases: PhraseItem[];
+  vocabStats?: VocabularyProgressStats;
   preferences: UserPreferences;
   onUpdatePreferences?: (prefs: Partial<UserPreferences>) => void;
   onAddPhrase: (phrase: PhraseItem) => void;
@@ -263,6 +266,7 @@ function csvEscape(val: string): string {
 
 export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
   phrases,
+  vocabStats,
   preferences,
   onUpdatePreferences,
   onAddPhrase,
@@ -410,12 +414,30 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
     [phrases, showAllLevels, effectiveLevel]
   );
 
+  const dailyDueIdsSet = useMemo(
+    () =>
+      getDailyDuePhraseIds(
+        phrases,
+        showAllLevels ? undefined : effectiveLevel,
+        todayKey,
+        preferences.dailyPhrasesLimit || 8
+      ),
+    [phrases, showAllLevels, effectiveLevel, todayKey, preferences.dailyPhrasesLimit]
+  );
+
   const dueCount = useMemo(
-    () => scopedPhrases.filter(p => isPhraseDueToday(p, todayKey)).length,
-    [scopedPhrases, todayKey]
+    () => scopedPhrases.filter(p => dailyDueIdsSet.has(p.id)).length,
+    [scopedPhrases, dailyDueIdsSet]
   );
   const masteredCount = useMemo(
     () => scopedPhrases.filter(p => p.status === 'Mastered').length,
+    [scopedPhrases]
+  );
+  const learnedScopedCount = useMemo(
+    () =>
+      scopedPhrases.filter(
+        p => p.status !== 'New' || (p.correctUses || 0) > 0 || Boolean(p.lastReviewedAt)
+      ).length,
     [scopedPhrases]
   );
 
@@ -460,7 +482,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
     const q = searchQuery.trim().toLowerCase();
     return scopedPhrases.filter(p => {
       if (categoryFilter !== 'All' && p.category !== categoryFilter) return false;
-      if (statusFilter === 'due' && !isPhraseDueToday(p, todayKey)) return false;
+      if (statusFilter === 'due' && !dailyDueIdsSet.has(p.id)) return false;
       if (statusFilter === 'mastered' && p.status !== 'Mastered') return false;
       if (statusFilter === 'learning' && p.status === 'Mastered') return false;
       if (q) {
@@ -472,7 +494,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
       }
       return true;
     });
-  }, [scopedPhrases, categoryFilter, statusFilter, searchQuery, todayKey]);
+  }, [scopedPhrases, categoryFilter, statusFilter, searchQuery, dailyDueIdsSet]);
 
   const visiblePhrases = useMemo(
     () => filtered.slice(0, visibleCount),
@@ -1348,6 +1370,60 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
             <Plus className="w-4 h-4" />
             <span>{t('phrasebook.addBtn', { level: effectiveLevel })}</span>
           </button>
+        </div>
+      </div>
+
+      {/* Licznik poznanych słów oraz zwrotów + Dzienna porcja 5–10 zwrotów */}
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-white to-teal-50/70 dark:from-indigo-950/35 dark:via-slate-900 dark:to-teal-950/30 border border-indigo-200/70 dark:border-indigo-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3 text-xs">
+          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center gap-2 shadow-2xs">
+            <span className="font-bold text-indigo-700 dark:text-indigo-300">
+              {lang === 'en' ? '🔤 Learned Words:' : '🔤 Poznane słowa:'}
+            </span>
+            <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+              {vocabStats ? vocabStats.learnedWordsCount : 0}
+            </span>
+            {vocabStats && (
+              <span className="text-[11px] text-slate-400 tabular-nums">
+                ({vocabStats.masteredWordsCount} {lang === 'en' ? 'mastered' : 'utrwalonych'})
+              </span>
+            )}
+          </div>
+
+          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-teal-200/80 dark:border-teal-800/70 flex items-center gap-2 shadow-2xs">
+            <span className="font-bold text-teal-700 dark:text-teal-300">
+              {lang === 'en' ? '💬 Learned Phrases:' : '💬 Poznane zwroty:'}
+            </span>
+            <span className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">
+              {vocabStats ? vocabStats.learnedPhrasesCount : learnedScopedCount} / {scopedPhrases.length}
+            </span>
+            <span className="text-[11px] text-slate-400 tabular-nums">
+              ({masteredCount} {lang === 'en' ? 'mastered' : 'opanowanych'})
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="font-semibold text-slate-600 dark:text-slate-300">
+            {lang === 'en' ? 'Daily dose (5–10):' : 'Porcja na dziś (5–10):'}
+          </span>
+          {([5, 8, 10] as const).map(limit => {
+            const isSelected = (preferences.dailyPhrasesLimit || 8) === limit;
+            return (
+              <button
+                key={limit}
+                type="button"
+                onClick={() => onUpdatePreferences?.({ dailyPhrasesLimit: limit })}
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                  isSelected
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                }`}
+              >
+                {limit} {lang === 'en' ? '/ day' : 'dziennie'}
+              </button>
+            );
+          })}
         </div>
       </div>
 

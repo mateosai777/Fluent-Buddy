@@ -9,8 +9,9 @@ import {
   ExaminerThresholdsMap,
   StrictnessThresholdConfig,
 } from '../types';
-import { ALL_PHRASES, getPhraseLevel } from '../data';
+import { ALL_PHRASES, getPhraseLevel, matchesActivePhraseLevel } from '../data';
 import { DEFAULT_APPEARANCE } from './appearance';
+import type { BuddyMemory } from '../types/buddy';
 
 export const DEFAULT_EXAMINER_THRESHOLDS: ExaminerThresholdsMap = {
   low: {
@@ -85,6 +86,8 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   speechRate: 0.95,
   speechPitch: 1.0,
   selectedVoiceURI: '',
+  selectedPolishVoiceURI: '',
+  dailyPhrasesLimit: 8,
   completedScenarioIds: [],
   appearance: DEFAULT_APPEARANCE,
 };
@@ -120,10 +123,209 @@ export function computeNextSrsState(currentIntervalDays?: number): {
 }
 
 export function isPhraseDueToday(phrase: PhraseItem, todayKey: string = getTodayDateKey()): boolean {
+  if (phrase.lastReviewedAt === todayKey) {
+    return false;
+  }
   if (phrase.nextReviewAt) {
     return phrase.nextReviewAt <= todayKey;
   }
   return phrase.status !== 'Mastered';
+}
+
+/**
+ * Selects an optimal daily batch of 5–10 phrases for today ("Zwroty na dziś"),
+ * instead of overwhelming the user with all 170+ unmastered phrases at once.
+ * As the user practices phrases today (`lastReviewedAt === todayKey`), the remaining
+ * daily queue decreases smoothly toward 0.
+ */
+export function getDailyDuePhrases(
+  phrases: PhraseItem[],
+  activeLevel?: UserPreferences['level'],
+  todayKey: string = getTodayDateKey(),
+  dailyLimit: number = 8
+): PhraseItem[] {
+  const safeLimit = Math.max(5, Math.min(15, Math.round(dailyLimit || 8)));
+  const scoped = activeLevel
+    ? phrases.filter(p => matchesActivePhraseLevel(p, activeLevel))
+    : phrases;
+
+  // Count how many phrases from this scope were already practiced today
+  const reviewedTodayCount = scoped.filter(p => p.lastReviewedAt === todayKey).length;
+  const remainingTargetForToday = Math.max(0, safeLimit - reviewedTodayCount);
+  if (remainingTargetForToday === 0) {
+    return [];
+  }
+
+  // Exclude phrases already reviewed today or mastered without due review
+  const candidates = scoped.filter(p => {
+    if (p.lastReviewedAt === todayKey) return false;
+    if (p.nextReviewAt) return p.nextReviewAt <= todayKey;
+    return p.status !== 'Mastered';
+  });
+
+  // 1. Scheduled SRS reviews due today or earlier
+  const scheduledDue = candidates.filter(p => Boolean(p.nextReviewAt && p.nextReviewAt <= todayKey));
+
+  // 2. Phrases currently in Learning or Familiar status
+  const inProgress = candidates.filter(
+    p => !p.nextReviewAt && (p.status === 'Learning' || p.status === 'Familiar' || (p.correctUses || 0) > 0)
+  );
+
+  // 3. New phrases deterministically rotated by today's date key
+  const brandNew = candidates.filter(
+    p => !p.nextReviewAt && p.status === 'New' && (p.correctUses || 0) === 0
+  );
+
+  let dateHash = 0;
+  for (let i = 0; i < todayKey.length; i++) {
+    dateHash = (dateHash * 31 + todayKey.charCodeAt(i)) >>> 0;
+  }
+  const rotatedNew =
+    brandNew.length > 0
+      ? [
+          ...brandNew.slice(dateHash % brandNew.length),
+          ...brandNew.slice(0, dateHash % brandNew.length)
+        ]
+      : [];
+
+  const combined: PhraseItem[] = [];
+  const seen = new Set<string>();
+  for (const list of [scheduledDue, inProgress, rotatedNew]) {
+    for (const item of list) {
+      if (combined.length >= remainingTargetForToday) break;
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        combined.push(item);
+      }
+    }
+    if (combined.length >= remainingTargetForToday) break;
+  }
+
+  return combined;
+}
+
+export function getDailyDuePhraseIds(
+  phrases: PhraseItem[],
+  activeLevel?: UserPreferences['level'],
+  todayKey: string = getTodayDateKey(),
+  dailyLimit: number = 8
+): Set<string> {
+  return new Set(
+    getDailyDuePhrases(phrases, activeLevel, todayKey, dailyLimit).map(p => p.id)
+  );
+}
+
+export interface VocabularyProgressStats {
+  /** Total phrases user has interacted with / learned (Mastered + Learning/Familiar + practiced). */
+  learnedPhrasesCount: number;
+  /** Phrases marked as Mastered. */
+  masteredPhrasesCount: number;
+  /** Phrases currently in Learning / Familiar or practiced at least once. */
+  inProgressPhrasesCount: number;
+  /** Total phrases in the phrasebook. */
+  totalPhrasesCount: number;
+  /** Phrases practiced today. */
+  practicedTodayCount: number;
+  /** Unique English words across all learned/practiced phrases, AI Buddy memory, and user spoken turns. */
+  learnedWordsCount: number;
+  /** Unique English words across Mastered phrases and AI Buddy learned expressions. */
+  masteredWordsCount: number;
+  /** Total unique English words available across the entire phrasebook. */
+  totalAvailableWordsCount: number;
+}
+
+function extractEnglishWordsIntoSet(text: string, targetSet: Set<string>): void {
+  if (!text) return;
+  const tokens = text
+    .toLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/[^a-z'\s-]/g, ' ')
+    .split(/\s+/)
+    .map(w => w.replace(/^['-]+|['-]+$/g, ''))
+    .filter(w => w.length >= 2 && /[a-z]/.test(w));
+  for (const tok of tokens) {
+    targetSet.add(tok);
+  }
+}
+
+export function computeVocabularyProgressStats(
+  phrases: PhraseItem[],
+  sessions: ConversationSession[] = [],
+  buddyMemory?: BuddyMemory | null
+): VocabularyProgressStats {
+  const todayKey = getTodayDateKey();
+  let masteredPhrasesCount = 0;
+  let inProgressPhrasesCount = 0;
+  let practicedTodayCount = 0;
+
+  const learnedWordsSet = new Set<string>();
+  const masteredWordsSet = new Set<string>();
+  const totalAvailableWordsSet = new Set<string>();
+
+  for (const p of phrases) {
+    extractEnglishWordsIntoSet(p.phrase, totalAvailableWordsSet);
+    if (p.lastReviewedAt === todayKey) {
+      practicedTodayCount++;
+    }
+    const isMastered = p.status === 'Mastered';
+    const isPracticedOrLearning =
+      p.status === 'Learning' ||
+      p.status === 'Familiar' ||
+      (p.correctUses || 0) > 0 ||
+      Boolean(p.lastReviewedAt);
+
+    if (isMastered) {
+      masteredPhrasesCount++;
+      extractEnglishWordsIntoSet(p.phrase, masteredWordsSet);
+      extractEnglishWordsIntoSet(p.phrase, learnedWordsSet);
+    } else if (isPracticedOrLearning) {
+      inProgressPhrasesCount++;
+      extractEnglishWordsIntoSet(p.phrase, learnedWordsSet);
+    }
+  }
+
+  // Also include words learned in AI Buddy memory (wordReplacements & learnedExpressions)
+  if (buddyMemory) {
+    if (Array.isArray(buddyMemory.learnedExpressions)) {
+      for (const expr of buddyMemory.learnedExpressions) {
+        extractEnglishWordsIntoSet(expr, learnedWordsSet);
+        extractEnglishWordsIntoSet(expr, masteredWordsSet);
+      }
+    }
+    if (Array.isArray(buddyMemory.wordReplacements)) {
+      for (const wr of buddyMemory.wordReplacements) {
+        if (wr?.englishWord) {
+          extractEnglishWordsIntoSet(wr.englishWord, learnedWordsSet);
+          if (wr.mastery === 'familiar' || (wr.frequency || 0) >= 2) {
+            extractEnglishWordsIntoSet(wr.englishWord, masteredWordsSet);
+          }
+        }
+      }
+    }
+  }
+
+  // Also include active vocabulary spoken by the user in real conversation sessions
+  for (const sess of sessions) {
+    if (!Array.isArray(sess?.messages)) continue;
+    for (const msg of sess.messages) {
+      if (msg.role === 'user' && msg.content) {
+        extractEnglishWordsIntoSet(msg.content, learnedWordsSet);
+      }
+    }
+  }
+
+  const learnedPhrasesCount = masteredPhrasesCount + inProgressPhrasesCount;
+
+  return {
+    learnedPhrasesCount,
+    masteredPhrasesCount,
+    inProgressPhrasesCount,
+    totalPhrasesCount: phrases.length,
+    practicedTodayCount,
+    learnedWordsCount: learnedWordsSet.size,
+    masteredWordsCount: masteredWordsSet.size,
+    totalAvailableWordsCount: totalAvailableWordsSet.size,
+  };
 }
 
 export const INITIAL_STATS: DailyStats = {

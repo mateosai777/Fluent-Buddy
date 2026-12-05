@@ -262,7 +262,6 @@ export async function generateBuddyReply(
       usedModel = groqRes.usedModel;
     } catch (groqErr: any) {
       lastError = groqErr;
-      console.log("[BuddyService] Groq LPU failed, falling back to Gemini:", groqErr?.message || groqErr);
     }
   }
 
@@ -419,7 +418,6 @@ export async function streamBuddyReply(
     } catch (groqErr: any) {
       lastError = groqErr;
       if (callbacks.signal?.aborted) throw groqErr;
-      console.log("[BuddyStream] Groq LPU stream failed, falling back to Gemini:", groqErr?.message || groqErr);
     }
   }
 

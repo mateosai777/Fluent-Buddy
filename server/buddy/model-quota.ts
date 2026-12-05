@@ -186,10 +186,13 @@ export function isRateLimitError(err: any): boolean {
 }
 
 export function isModelNotFoundError(err: any): boolean {
-  const msg = String(err?.message || err || "");
+  const msg = String(err?.message || err || "").toLowerCase();
   return (
     err?.status === 404 ||
-    msg.includes("NOT_FOUND") ||
+    msg.includes("not_found") ||
+    msg.includes("model_not_found") ||
+    msg.includes("does not exist or you do not have access") ||
+    msg.includes("decommissioned") ||
     msg.includes('"code":404') ||
     msg.includes('"code": 404')
   );

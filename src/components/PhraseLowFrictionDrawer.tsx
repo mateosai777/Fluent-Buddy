@@ -161,22 +161,30 @@ const PhraseLowFrictionDrawerComponent: React.FC<PhraseLowFrictionDrawerProps> =
     return ratio >= 0.6 || (targetTokens.length <= 3 && hits >= Math.max(1, targetTokens.length - 1));
   };
 
+  const completedVariantsRef = useRef<Record<number, boolean>>({});
+  useEffect(() => {
+    completedVariantsRef.current = completedVariants;
+  }, [completedVariants]);
+
   const markVariantDoneAndMaybeAdvance = (variantIdx: number, allVariants: PatternVariantItem[]) => {
-    setCompletedVariants(prev => {
-      const next = { ...prev, [variantIdx]: true };
-      if (next[0] && next[1] && next[2]) {
+    const prev = completedVariantsRef.current;
+    const next = { ...prev, [variantIdx]: true };
+    completedVariantsRef.current = next;
+    setCompletedVariants(next);
+
+    if (next[0] && next[1] && next[2]) {
+      setTimeout(() => {
         onPracticePhraseSuccess?.(item.id, item.phrase);
-      } else if (autoAdvanceFlow && variantIdx < 2 && !next[variantIdx + 1]) {
-        const nextIdx = variantIdx + 1;
-        const nextSentence = allVariants[nextIdx]?.english;
-        if (nextSentence) {
-          autoAdvanceTimerRef.current = setTimeout(() => {
-            handlePracticeVariantVoice(nextIdx, nextSentence, allVariants);
-          }, 280);
-        }
+      }, 0);
+    } else if (autoAdvanceFlow && variantIdx < 2 && !next[variantIdx + 1]) {
+      const nextIdx = variantIdx + 1;
+      const nextSentence = allVariants[nextIdx]?.english;
+      if (nextSentence) {
+        autoAdvanceTimerRef.current = setTimeout(() => {
+          handlePracticeVariantVoice(nextIdx, nextSentence, allVariants);
+        }, 280);
       }
-      return next;
-    });
+    }
   };
 
   const processCapturedUtterance = async (

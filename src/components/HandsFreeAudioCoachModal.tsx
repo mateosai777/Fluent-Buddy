@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   Headphones,
   Play,
@@ -6,16 +6,17 @@ import {
   Square,
   SkipForward,
   Mic,
-  MicOff,
   Volume2,
   CheckCircle2,
   RotateCcw,
   X,
-  Sparkles
+  Sparkles,
+  RefreshCw
 } from 'lucide-react';
 import { PhraseItem, UserPreferences } from '../types';
 import { matchesActivePhraseLevel } from '../data';
-import { speakText } from '../services/aiService';
+import { speakText, speakPolishText, stopSpeaking } from '../services/aiService';
+import { findPresetById, findPolishPresetById } from '../services/voiceCatalog';
 import { getResolvedAppearance } from '../utils/appearance';
 import { isPhraseDueToday } from '../utils/storage';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -31,36 +32,76 @@ interface HandsFreeAudioCoachModalProps {
 
 type AudioStepStage = 'idle' | 'speaking_pl' | 'user_turn' | 'speaking_en' | 'echo_turn' | 'completed';
 
-function getRandomPolishPrompt(translation: string, isRecallRetry: boolean): string {
-  const cleanTrans = translation.trim().replace(/[.!?]+$/, '');
-  if (isRecallRetry) {
-    const retries = [
-      `Powtórka utrwalająca. Spróbuj przetłumaczyć: ${cleanTrans}`,
-      `Wzmacniamy pamięć. Jak powiesz: ${cleanTrans}`,
-      `Kolejna próba. Przetłumacz na angielski: ${cleanTrans}`
-    ];
-    return retries[Math.floor(Math.random() * retries.length)];
-  }
+const AUDIO_COACH_SEEN_STORAGE_KEY = 'fluent_buddy_audio_coach_seen_ids_v2';
 
-  const prompts = [
-    `A teraz przetłumacz: ${cleanTrans}`,
-    `Jak przetłumaczysz: ${cleanTrans}`,
-    `Powiedz po angielsku: ${cleanTrans}`,
-    `Spróbuj wyrazić po angielsku: ${cleanTrans}`,
-    `Przetłumacz na angielski: ${cleanTrans}`,
-    `Jak powiedzieć: ${cleanTrans}`,
-    `Twoja kolej, powiedz po angielsku: ${cleanTrans}`,
-    `Podaj odpowiednik po angielsku dla: ${cleanTrans}`
-  ];
-  return prompts[Math.floor(Math.random() * prompts.length)];
+function loadSeenPhraseIds(): string[] {
+  try {
+    const raw = localStorage.getItem(AUDIO_COACH_SEEN_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
 }
 
-function speakPolishPrompt(textPl: string, rate: number = 1.0): Promise<void> {
+function saveSeenPhraseIds(ids: string[]): void {
+  try {
+    localStorage.setItem(AUDIO_COACH_SEEN_STORAGE_KEY, JSON.stringify(Array.from(new Set(ids))));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+const NATURAL_POLISH_COACH_TEMPLATES: Array<(cleanTrans: string, contextHint?: string) => string> = [
+  (t, ctx) => (ctx ? `${ctx}. Jak powiesz naturalnie po angielsku: ${t}` : `Jak powiesz naturalnie po angielsku: ${t}`),
+  (t) => `Twoja kolej — jak wyrazisz myśl: ${t}`,
+  (t) => `Wyobraź sobie rozmowę i powiedz po angielsku: ${t}`,
+  (t) => `Spróbuj powiedzieć płynnie na głos: ${t}`,
+  (t, ctx) => (ctx ? `${ctx}. Odpowiedz po angielsku: ${t}` : `Jak zareagujesz po angielsku słowami: ${t}`),
+  (t) => `W codziennej sytuacji chcesz powiedzieć: ${t}`,
+  (t) => `Przełóż swobodnie na angielski: ${t}`,
+  (t) => `Pomyśl chwilę i powiedz po angielsku: ${t}`,
+  (t) => `Jak brzmi po angielsku zwrot: ${t}`,
+  (t) => `Odpowiedz rozmówcy po angielsku: ${t}`,
+  (t) => `Użyj naturalnego zwrotu dla: ${t}`,
+  (t) => `Spróbuj teraz powiedzieć bez wahania: ${t}`,
+  (t) => `Jak przekażesz po angielsku informację: ${t}`,
+  (t) => `Powiedz głośno i wyraźnie po angielsku: ${t}`,
+  (t) => `Kolejna sytuacja — jak powiesz: ${t}`,
+  (t) => `Wyraź po angielsku: ${t}`
+];
+
+const RECALL_RETRY_TEMPLATES: Array<(cleanTrans: string) => string> = [
+  (t) => `Wróćmy na chwilę do wcześniejszego zwrotu. Jak powiesz: ${t}`,
+  (t) => `Szybkie utrwalenie pamięci — przypomnij sobie jak brzmi: ${t}`,
+  (t) => `Sprawdźmy czy pamiętasz ten zwrot. Powiedz po angielsku: ${t}`,
+  (t) => `Jeszcze jedno podejście dla pewności — jak powiesz: ${t}`
+];
+
+const POSITIVE_FEEDBACK_PHRASES_PL = [
+  'Świetnie! Posłuchaj teraz wzorca.',
+  'Brawo, dokładnie tak!',
+  'Super wymowa! Porównaj z oryginałem.',
+  'Bardzo dobrze! Posłuchaj native speakera.',
+  'Znakomicie! Oto naturalne brzmienie.'
+];
+
+function buildShortContextHint(item: PhraseItem, index: number): string | undefined {
+  // Include a brief situational cue on every 3rd card if context is clean and short
+  if (index % 3 !== 0) return undefined;
+  const rawCtx = (item.context || '').trim().replace(/[.!?]+$/, '');
+  if (!rawCtx || rawCtx.length > 75 || rawCtx.toLowerCase().includes('praktyczny zwrot')) {
+    return undefined;
+  }
+  return rawCtx;
+}
+
+function speakPolishCoachLine(
+  textPl: string,
+  preferences: UserPreferences
+): Promise<void> {
   return new Promise(resolve => {
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setTimeout(resolve, 1400);
-      return;
-    }
     let settled = false;
     const finish = () => {
       if (!settled) {
@@ -68,30 +109,25 @@ function speakPolishPrompt(textPl: string, rate: number = 1.0): Promise<void> {
         resolve();
       }
     };
-    const safety = setTimeout(finish, 5500);
-    try {
-      window.speechSynthesis.cancel();
-      // Remove periods so TTS never reads "kropka"
-      const sanitized = textPl.replace(/\./g, ' ').replace(/[.!?]+$/, '');
-      const utterance = new SpeechSynthesisUtterance(sanitized);
-      utterance.lang = 'pl-PL';
-      utterance.rate = Math.max(0.8, Math.min(1.2, rate));
-      const voices = window.speechSynthesis.getVoices();
-      const plVoice = voices.find(v => v.lang.toLowerCase().startsWith('pl'));
-      if (plVoice) utterance.voice = plVoice;
-      utterance.onend = () => {
-        clearTimeout(safety);
-        setTimeout(finish, 180);
-      };
-      utterance.onerror = () => {
-        clearTimeout(safety);
-        finish();
-      };
-      window.speechSynthesis.speak(utterance);
-    } catch {
-      clearTimeout(safety);
-      finish();
-    }
+    const safety = setTimeout(finish, 6500);
+    // Clean periods inside abbreviations so TTS flows smoothly
+    const sanitized = textPl.replace(/[.!?]+$/, '');
+    speakPolishText(
+      sanitized,
+      preferences.speechRate || 0.98,
+      preferences.selectedPolishVoiceURI || '',
+      preferences.speechPitch,
+      {
+        onEnd: () => {
+          clearTimeout(safety);
+          setTimeout(finish, 180);
+        },
+        onError: () => {
+          clearTimeout(safety);
+          finish();
+        }
+      }
+    );
   });
 }
 
@@ -107,7 +143,7 @@ function speakEnglishModel(
         resolve();
       }
     };
-    const safety = setTimeout(finish, 6000);
+    const safety = setTimeout(finish, 6500);
     speakText(
       textEn,
       preferences.accent,
@@ -118,6 +154,10 @@ function speakEnglishModel(
         onEnd: () => {
           clearTimeout(safety);
           setTimeout(finish, 220);
+        },
+        onError: () => {
+          clearTimeout(safety);
+          finish();
         }
       }
     );
@@ -174,10 +214,11 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   const isEn = lang === 'en';
   const appearance = getResolvedAppearance(preferences.appearance);
 
-  const [sessionSize, setSessionSize] = useState<5 | 10 | 15 | 25>(10);
+  const [sessionSize, setSessionSize] = useState<5 | 8 | 10 | 15>(8);
   const [pauseSeconds, setPauseSeconds] = useState<3 | 4 | 6>(4);
   const [readExampleToo, setReadExampleToo] = useState<boolean>(false);
   const [listenWithMic, setListenWithMic] = useState<boolean>(true);
+  const [seenIds, setSeenIds] = useState<string[]>(() => loadSeenPhraseIds());
 
   const [queue, setQueue] = useState<Array<{ item: PhraseItem; isRecallRetry?: boolean }>>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
@@ -195,6 +236,87 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   const startTimeRef = useRef<number>(Date.now());
   const recallCountMapRef = useRef<Record<string, number>>({});
   const matchedCurrentRef = useRef<boolean>(false);
+  const promptDeckRef = useRef<number[]>([]);
+  const lastTemplateIdxRef = useRef<number>(-1);
+  const lastFeedbackIdxRef = useRef<number>(-1);
+
+  const levelPool = useMemo(
+    () => phrases.filter(p => matchesActivePhraseLevel(p, preferences.level)),
+    [phrases, preferences.level]
+  );
+
+  const unseenInLevelCount = useMemo(() => {
+    const seenSet = new Set(seenIds);
+    return levelPool.filter(p => !seenSet.has(p.id)).length;
+  }, [levelPool, seenIds]);
+
+  const activeEnVoiceLabel = useMemo(() => {
+    const preset = findPresetById(preferences.selectedVoiceURI || '');
+    if (preset) return `${preset.name} (${preset.region})`;
+    if (preferences.selectedVoiceURI) return preferences.selectedVoiceURI;
+    return preferences.accent === 'british' ? 'Auto UK' : 'Auto US';
+  }, [preferences.selectedVoiceURI, preferences.accent]);
+
+  const activePlVoiceLabel = useMemo(() => {
+    const preset = findPolishPresetById(preferences.selectedPolishVoiceURI || '');
+    if (preset) return preset.name;
+    if (preferences.selectedPolishVoiceURI) return preferences.selectedPolishVoiceURI;
+    return 'Auto PL';
+  }, [preferences.selectedPolishVoiceURI]);
+
+  const pickNextCoachPrompt = useCallback(
+    (item: PhraseItem, isRecallRetry: boolean, cardIdx: number): string => {
+      const cleanTrans = item.translation.trim().replace(/[.!?]+$/, '');
+      if (isRecallRetry) {
+        const nextRetryIdx = (lastTemplateIdxRef.current + 1) % RECALL_RETRY_TEMPLATES.length;
+        lastTemplateIdxRef.current = nextRetryIdx;
+        return RECALL_RETRY_TEMPLATES[nextRetryIdx](cleanTrans);
+      }
+
+      // Refill and shuffle prompt deck when empty so prompts never repeat back-to-back
+      if (promptDeckRef.current.length === 0) {
+        const indices = NATURAL_POLISH_COACH_TEMPLATES.map((_, i) => i);
+        for (let i = indices.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [indices[i], indices[j]] = [indices[j], indices[i]];
+        }
+        if (indices[0] === lastTemplateIdxRef.current && indices.length > 1) {
+          [indices[0], indices[indices.length - 1]] = [indices[indices.length - 1], indices[0]];
+        }
+        promptDeckRef.current = indices;
+      }
+
+      const templateIdx = promptDeckRef.current.shift() ?? 0;
+      lastTemplateIdxRef.current = templateIdx;
+      const contextHint = buildShortContextHint(item, cardIdx);
+      return NATURAL_POLISH_COACH_TEMPLATES[templateIdx](cleanTrans, contextHint);
+    },
+    []
+  );
+
+  const pickNextPositiveFeedbackPl = useCallback((): string => {
+    const nextIdx = (lastFeedbackIdxRef.current + 1) % POSITIVE_FEEDBACK_PHRASES_PL.length;
+    lastFeedbackIdxRef.current = nextIdx;
+    return POSITIVE_FEEDBACK_PHRASES_PL[nextIdx];
+  }, []);
+
+  const markPhraseAsSeen = useCallback((phraseId: string) => {
+    setSeenIds(prev => {
+      if (prev.includes(phraseId)) return prev;
+      const next = [...prev, phraseId];
+      saveSeenPhraseIds(next);
+      return next;
+    });
+  }, []);
+
+  const handleResetSeenHistory = () => {
+    const levelIds = new Set(levelPool.map(p => p.id));
+    setSeenIds(prev => {
+      const next = prev.filter(id => !levelIds.has(id));
+      saveSeenPhraseIds(next);
+      return next;
+    });
+  };
 
   const stopMic = useCallback(() => {
     if (recognitionRef.current) {
@@ -211,11 +333,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   const stopAllAudio = useCallback(() => {
     isRunningRef.current = false;
     stopMic();
-    try {
-      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-        window.speechSynthesis.cancel();
-      }
-    } catch {}
+    stopSpeaking();
   }, [stopMic]);
 
   useEffect(() => {
@@ -267,7 +385,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           const hits = targetWords.filter(w => spokenWords.has(w)).length;
           const ratio = targetWords.length > 0 ? hits / targetWords.length : 0;
 
-          if (ratio >= 0.7 && !matchedCurrentRef.current) {
+          if (ratio >= 0.68 && !matchedCurrentRef.current) {
             matchedCurrentRef.current = true;
             setMatchedCurrent(true);
             playAudioCoachChime('ding');
@@ -281,37 +399,105 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     [listenWithMic, preferences.accent, stopMic, onPracticePhraseSuccess]
   );
 
-  const waitSecondsWithPauseSupport = async (seconds: number) => {
+  /**
+   * Waits for `seconds`, supporting Pause/Resume AND smoothly shortening the remaining wait
+   * to ~0.75s once the user successfully speaks the target phrase (`earlyFinishOnMatch`).
+   */
+  const waitSecondsWithPauseSupport = async (
+    seconds: number,
+    earlyFinishOnMatch: boolean = false
+  ) => {
     let remainingHalfSteps = seconds * 2;
+    let postMatchStepsLeft: number | null = null;
     setCountdownSec(seconds);
+
     while (remainingHalfSteps > 0 && isRunningRef.current) {
-      await new Promise(r => setTimeout(r, 500));
+      await new Promise(r => setTimeout(r, 450));
       if (!isRunningRef.current) return;
       if (isPausedRef.current) continue;
+
+      if (earlyFinishOnMatch && matchedCurrentRef.current) {
+        if (postMatchStepsLeft === null) {
+          postMatchStepsLeft = 1; // ~0.45s breath after match instead of waiting full 4-6s
+        } else if (postMatchStepsLeft <= 0) {
+          setCountdownSec(0);
+          return;
+        } else {
+          postMatchStepsLeft -= 1;
+        }
+      }
+
       remainingHalfSteps -= 1;
       setCountdownSec(Math.ceil(remainingHalfSteps / 2));
     }
   };
 
+  /**
+   * Builds a strictly deduplicated queue of fresh phrases that have NOT been played in previous
+   * Audio Coach loops. Automatically resets the level's seen cycle only when all phrases in the
+   * level have been practiced.
+   */
   const buildInitialQueue = () => {
-    const levelPool = phrases.filter(p => matchesActivePhraseLevel(p, preferences.level));
-    const duePool = levelPool.filter(p => isPhraseDueToday(p) && p.status !== 'Mastered');
-    const unmasteredPool = levelPool.filter(p => p.status !== 'Mastered');
-    const basePool =
-      duePool.length >= sessionSize
-        ? duePool
-        : unmasteredPool.length >= sessionSize
-        ? unmasteredPool
-        : levelPool.length > 0
-        ? levelPool
-        : phrases;
+    const baseLevelPool = levelPool.length > 0 ? levelPool : phrases;
+    const currentSeenIds = loadSeenPhraseIds();
+    const seenSet = new Set(currentSeenIds);
 
-    const shuffled = [...basePool];
-    for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+    // Filter out already-seen phrases
+    let unseenPool = baseLevelPool.filter(p => !seenSet.has(p.id));
+
+    // If fewer than sessionSize unseen phrases remain at this level, take them first,
+    // reset seen history for this level, and top up with fresh ones
+    const picked: PhraseItem[] = [];
+    const pickedIds = new Set<string>();
+    const pickedNormalizedTexts = new Set<string>();
+
+    const tryPickFrom = (candidates: PhraseItem[]) => {
+      // Shuffle candidates before picking
+      const copy = [...candidates];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      for (const item of copy) {
+        if (picked.length >= sessionSize) break;
+        const normText = item.phrase.trim().toLowerCase();
+        if (pickedIds.has(item.id) || pickedNormalizedTexts.has(normText)) continue;
+        picked.push(item);
+        pickedIds.add(item.id);
+        pickedNormalizedTexts.add(normText);
+      }
+    };
+
+    // 1. Prioritize unseen unmastered due phrases
+    const unseenDue = unseenPool.filter(p => isPhraseDueToday(p) && p.status !== 'Mastered');
+    tryPickFrom(unseenDue);
+
+    // 2. Then unseen unmastered phrases
+    if (picked.length < sessionSize) {
+      const unseenUnmastered = unseenPool.filter(p => p.status !== 'Mastered');
+      tryPickFrom(unseenUnmastered);
     }
-    return shuffled.slice(0, sessionSize).map(item => ({ item, isRecallRetry: false }));
+
+    // 3. Then any remaining unseen phrases at this level
+    if (picked.length < sessionSize) {
+      tryPickFrom(unseenPool);
+    }
+
+    // 4. If we exhausted all unseen phrases at this level, reset the cycle for this level and fill remaining slots
+    if (picked.length < sessionSize) {
+      const levelIds = new Set(baseLevelPool.map(p => p.id));
+      const clearedForLevel = currentSeenIds.filter(id => !levelIds.has(id));
+      saveSeenPhraseIds(clearedForLevel);
+      setSeenIds(clearedForLevel);
+
+      const unmasteredAll = baseLevelPool.filter(p => p.status !== 'Mastered');
+      tryPickFrom(unmasteredAll);
+      if (picked.length < sessionSize) {
+        tryPickFrom(baseLevelPool);
+      }
+    }
+
+    return picked.map(item => ({ item, isRecallRetry: false }));
   };
 
   const runLoopFromIndex = useCallback(
@@ -335,30 +521,37 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         setMatchedCurrent(false);
         matchedCurrentRef.current = false;
 
-        // STEP 1: Polish prompt (TTS pl-PL)
+        // Mark phrase as seen immediately so it won't repeat in the next session
+        markPhraseAsSeen(phraseItem.id);
+
+        // STEP 1: Natural Polish coaching prompt (using user's Lektor PL)
         setStage('speaking_pl');
         stopMic();
-        const plPromptText = getRandomPolishPrompt(
-          phraseItem.translation,
-          Boolean(entry.isRecallRetry)
+        const plPromptText = pickNextCoachPrompt(
+          phraseItem,
+          Boolean(entry.isRecallRetry),
+          idx
         );
-        await speakPolishPrompt(plPromptText, 1.02);
+        await speakPolishCoachLine(plPromptText, preferences);
         if (!isRunningRef.current) return;
 
-        // STEP 2: User Turn (3s / 4s / 6s pause + continuous mic)
+        // STEP 2: User Turn (pause + continuous mic, finishes early if user answers!)
         setStage('user_turn');
         playAudioCoachChime('prompt');
         startBackgroundMicForTarget(phraseItem.phrase, phraseItem.id);
-        await waitSecondsWithPauseSupport(pauseSeconds);
+        await waitSecondsWithPauseSupport(pauseSeconds, true);
         if (!isRunningRef.current) return;
 
-        // Pillar 3 (5-25-120 Intra-Session Recall): If user missed and Pillar 3 is enabled, re-insert +2 cards later!
+        const userMatchedInStep2 = matchedCurrentRef.current;
+
+        // Pillar 3 (5-25-120 Intra-Session Recall): Only re-insert once if user missed AND hasn't seen it twice
         const retriesSoFar = recallCountMapRef.current[phraseItem.id] || 0;
         if (
           appearance.enablePillar3IntraSessionRecall &&
           listenWithMic &&
-          !matchedCurrentRef.current &&
-          retriesSoFar < 1
+          !userMatchedInStep2 &&
+          retriesSoFar < 1 &&
+          idx + 2 < workingQueue.length
         ) {
           recallCountMapRef.current[phraseItem.id] = retriesSoFar + 1;
           const insertPos = Math.min(workingQueue.length, idx + 3);
@@ -370,9 +563,13 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           setQueue(workingQueue);
         }
 
-        // STEP 3: Native English model (TTS en-US / en-GB)
+        // STEP 3: Native English model (with brief Polish affirmation if user matched!)
         setStage('speaking_en');
         stopMic();
+        if (userMatchedInStep2) {
+          await speakPolishCoachLine(pickNextPositiveFeedbackPl(), preferences);
+          if (!isRunningRef.current) return;
+        }
         await speakEnglishModel(phraseItem.phrase, preferences);
         if (!isRunningRef.current) return;
 
@@ -381,10 +578,10 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           if (!isRunningRef.current) return;
         }
 
-        // STEP 4: Echo / Shadowing pause (3s) so user repeats after native speaker
+        // STEP 4: Echo / Shadowing pause (2.5s–3s) so user repeats after native speaker
         setStage('echo_turn');
         startBackgroundMicForTarget(phraseItem.phrase, phraseItem.id);
-        await waitSecondsWithPauseSupport(3);
+        await waitSecondsWithPauseSupport(3, true);
         stopMic();
         if (!isRunningRef.current) return;
 
@@ -405,6 +602,9 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       listenWithMic,
       preferences,
       appearance.enablePillar3IntraSessionRecall,
+      markPhraseAsSeen,
+      pickNextCoachPrompt,
+      pickNextPositiveFeedbackPl,
       startBackgroundMicForTarget,
       stopMic,
       onFinishAudioSession
@@ -415,6 +615,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     stopAllAudio();
     const initialQ = buildInitialQueue();
     recallCountMapRef.current = {};
+    promptDeckRef.current = [];
     setQueue(initialQ);
     setCurrentIndex(0);
     setCompletedCount(0);
@@ -450,14 +651,14 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {isEn
-                    ? '🎧 Pocket Audio Coach (Pimsleur Mode)'
-                    : '🎧 Słuchawki w Kieszeni (Audio Coach — Styl Pimsleur)'}
+                    ? '🎧 Pocket Audio Coach (Natural Conversational Mode)'
+                    : '🎧 Słuchawki w Kieszeni (Naturalny Trener Audio)'}
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isEn
-                  ? 'Put your phone in your pocket: Polish prompt → pause for your answer → English native model → repeat echo.'
-                  : 'Schowaj telefon do kieszeni: Pytanie PL → Pauza na Twoją odpowiedź → Wzorzec EN → Echo powtórzeniowe.'}
+                  ? 'Zero-repetition phrase rotation · Natural Polish coach prompts → pause → Native English model.'
+                  : 'Zero powtarzania tych samych zwrotów · Naturalny Lektor PL → czas na odpowiedź → Lektor EN.'}
               </p>
             </div>
           </div>
@@ -476,13 +677,39 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         {/* Setup screen */}
         {stage === 'idle' && (
           <div className="space-y-4">
+            {/* Active Voices & Non-Repeating Pool Info Bar */}
+            <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-200">
+                <span className="px-2 py-0.5 rounded-lg bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 font-bold">
+                  🇵🇱 PL: {activePlVoiceLabel}
+                </span>
+                <span className="px-2 py-0.5 rounded-lg bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 font-bold">
+                  🇬🇧 EN: {activeEnVoiceLabel}
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+                  · Świeże zwroty w cyklu ({preferences.level}): {unseenInLevelCount}/{levelPool.length}
+                </span>
+              </div>
+              {seenIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleResetSeenHistory}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                  title="Wyczyść historię już odtworzonych zwrotów"
+                >
+                  <RefreshCw className="w-3 h-3" />
+                  <span>Resetuj pulę</span>
+                </button>
+              )}
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800 space-y-2">
                 <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  {isEn ? '1. Number of Phrases' : '1. Liczba zwrotów w pętli audio'}
+                  {isEn ? '1. Number of Phrases' : '1. Liczba nowych zwrotów w sesji'}
                 </div>
                 <div className="grid grid-cols-4 gap-1.5">
-                  {([5, 10, 15, 25] as const).map(n => (
+                  {([5, 8, 10, 15] as const).map(n => (
                     <button
                       key={n}
                       type="button"
@@ -528,8 +755,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   <Mic className="w-4 h-4 text-emerald-500" />
                   <span>
                     {isEn
-                      ? 'Always-On Background Mic + Ding on Match'
-                      : 'Ciągły mikrofon w tle + dźwięk Ding! po trafieniu'}
+                      ? 'Always-On Background Mic + Smart Early Advance on Match'
+                      : 'Ciągły mikrofon w tle + natychmiastowe przejście po trafieniu'}
                   </span>
                 </span>
                 <button
@@ -572,8 +799,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {isEn
-                      ? 'Pillar 3 Active (5-25-120 Loop): Missed phrases automatically return 2 cards later!'
-                      : 'Filar 3 Aktywny (Pętla 5-25-120): Pominięty zwrot automatycznie wróci po 2 kartach!'}
+                      ? 'Smart Recall Active: Only phrases you skip return once later in the session.'
+                      : 'Inteligentne utrwalanie: Tylko pominięty zwrot wróci raz po kilku kartach.'}
                   </span>
                 </div>
               )}
@@ -587,8 +814,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               <Play className="w-5 h-5" />
               <span>
                 {isEn
-                  ? 'Start Hands-Free Audio Coach (Zero Screen Needed)'
-                  : 'Uruchom Audio Coach (Zero klikania i patrzenia w ekran)'}
+                  ? 'Start Natural Audio Coach (Zero Screen Needed)'
+                  : 'Uruchom Słuchawki w Kieszeni (Nowe zwroty bez powtórzeń)'}
               </span>
             </button>
           </div>
@@ -603,11 +830,11 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               </span>
               {activeEntry?.isRecallRetry && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold">
-                  🔄 {isEn ? '5-25-120 Recall Loop' : 'Powtórka 5-25-120'}
+                  🔄 {isEn ? 'Recall Check' : 'Szybkie utrwalenie'}
                 </span>
               )}
               <span>
-                {isEn ? 'Level' : 'Poziom'} {activePhrase.level || preferences.level}
+                {isEn ? 'Level' : 'Poziom'} {activePhrase.level || preferences.level} · {activePhrase.category}
               </span>
             </div>
 
@@ -617,7 +844,11 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                 {stage === 'speaking_pl' && (
                   <>
                     <Volume2 className="w-4 h-4 animate-pulse" />
-                    <span>{isEn ? '1/4 Polish Question...' : '1/4 Lektor pyta po polsku...'}</span>
+                    <span>
+                      {isEn
+                        ? `1/4 Polish Coach (${activePlVoiceLabel})...`
+                        : `1/4 Lektor PL (${activePlVoiceLabel}) wprowadza zwrot...`}
+                    </span>
                   </>
                 )}
                 {stage === 'user_turn' && (
@@ -634,7 +865,9 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   <>
                     <Volume2 className="w-4 h-4 text-teal-400 animate-pulse" />
                     <span>
-                      {isEn ? '3/4 Native English Model...' : '3/4 Wzorzec lektora angielskiego...'}
+                      {isEn
+                        ? `3/4 Native English (${activeEnVoiceLabel})...`
+                        : `3/4 Lektor EN (${activeEnVoiceLabel}) podaje wzorzec...`}
                     </span>
                   </>
                 )}
@@ -666,7 +899,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   {matchedCurrent ? (
                     <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
                       <CheckCircle2 className="w-4 h-4" />
-                      {isEn ? 'Matched! Great pronunciation' : 'Zaliczone głosem! Świetnie'}
+                      {isEn ? 'Matched! Advancing smoothly...' : 'Zaliczone głosem! Płynnie przechodzimy dalej'}
                     </span>
                   ) : (
                     <span className="text-slate-400">
@@ -721,12 +954,12 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               <CheckCircle2 className="w-8 h-8" />
             </div>
             <h4 className="text-xl font-extrabold text-slate-900 dark:text-white">
-              {isEn ? 'Audio Coach Session Complete!' : 'Sesja Audio Coach Ukończona!'}
+              {isEn ? 'Audio Coach Session Complete!' : 'Sesja Słuchawki w Kieszeni Ukończona!'}
             </h4>
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {isEn
-                ? `You practiced ${completedCount} spoken phrases hands-free using the Pimsleur recall method.`
-                : `Przećwiczono ${completedCount} zwrotów głosem bez użycia rąk metodą słuchawkową Pimsleur.`}
+                ? `You practiced ${completedCount} fresh spoken phrases hands-free. The next loop will automatically pick brand-new phrases!`
+                : `Przećwiczono ${completedCount} świeżych zwrotów głosem. Kolejna pętla automatycznie wybierze zupełnie nowe zwroty bez powtórzeń!`}
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
@@ -735,7 +968,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                 className="px-5 py-3 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold flex items-center gap-2 cursor-pointer"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>{isEn ? 'Start Another Loop' : 'Kolejna pętla audio'}</span>
+                <span>{isEn ? 'Next Fresh Loop' : 'Kolejna porcja nowych zwrotów'}</span>
               </button>
               <button
                 type="button"

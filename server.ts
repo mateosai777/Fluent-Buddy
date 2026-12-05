@@ -593,7 +593,6 @@ Return ONLY valid JSON:
         } catch (groqErr: any) {
           lastErr = groqErr;
           attemptErrors.push(`groq-whisper: ${String(groqErr?.message || groqErr).slice(0, 140)}`);
-          console.log('[TranscribeBilingual] Groq Whisper failed, falling back to Gemini.');
         }
       }
 
@@ -1104,7 +1103,6 @@ Return ONLY valid JSON matching this structure:
         };
       } catch (groqErr: any) {
         lastErr = groqErr;
-        console.log('[generateWithFallback] Groq failed, falling back to Gemini.');
       }
     }
 

@@ -2,7 +2,7 @@ import {
   withTimeout,
   markModelCooldown,
   selectAvailableModels,
-  isRateLimitError
+  isModelNotFoundError
 } from "./model-quota";
 
 export const GROQ_API_BASE = "https://api.groq.com/openai/v1";
@@ -15,20 +15,44 @@ export const DEFAULT_GROQ_MODELS = [
   "llama-3.3-70b-versatile",
   "llama-3.1-8b-instant",
   "meta-llama/llama-4-scout-17b-16e-instruct",
-  "qwen-qwq-32b",
-  "gemma2-9b-it"
+  "qwen/qwen3-32b",
+  "openai/gpt-oss-20b"
 ];
+
+const DECOMMISSIONED_GROQ_MODELS: Record<string, string> = {
+  "gemma2-9b-it": DEFAULT_GROQ_FAST_MODEL,
+  "gemma-7b-it": DEFAULT_GROQ_FAST_MODEL,
+  "qwen-qwq-32b": "qwen/qwen3-32b",
+  "llama3-70b-8192": DEFAULT_GROQ_CHAT_MODEL,
+  "llama3-8b-8192": DEFAULT_GROQ_FAST_MODEL,
+  "mixtral-8x7b-32768": DEFAULT_GROQ_CHAT_MODEL
+};
+
+// Per-key cache of accessible chat models & cooldown when a key lacks chat model permissions
+const discoveredGroqModelsByKey = new Map<string, { models: string[]; fetchedAt: number }>();
+const groqKeyChatUnavailableUntil = new Map<string, number>();
+
+export function normalizeGroqModel(modelId?: string, fallback = DEFAULT_GROQ_CHAT_MODEL): string {
+  const clean = (modelId || "").trim();
+  if (!clean) return fallback;
+  return DECOMMISSIONED_GROQ_MODELS[clean] || clean;
+}
 
 export function resolveGroqApiKey(clientKey?: string): string {
   const clean = (clientKey || process.env.GROQ_API_KEY || "")
     .trim()
     .replace(/^["']|["']$/g, "");
+  // Valid Groq API keys always start with "gsk_"
+  if (!clean || !clean.startsWith("gsk_")) {
+    return "";
+  }
   return clean;
 }
 
 export function isSupportedGroqChatModel(modelId: string): boolean {
   const id = (modelId || "").trim().toLowerCase();
   if (!id) return false;
+  if (DECOMMISSIONED_GROQ_MODELS[id]) return false;
   if (
     id.includes("whisper") ||
     id.includes("tts") ||
@@ -36,7 +60,8 @@ export function isSupportedGroqChatModel(modelId: string): boolean {
     id.includes("guard") ||
     id.includes("safeguard") ||
     id.includes("embed") ||
-    id.includes("vision-preview")
+    id.includes("vision-preview") ||
+    id.includes("orpheus")
   ) {
     return false;
   }
@@ -48,16 +73,27 @@ export function buildGroqModelChain(
   primaryModel?: string,
   fallbackModel?: string
 ): string[] {
-  const candidates = [
-    (primaryModel || "").trim() || DEFAULT_GROQ_CHAT_MODEL,
-    (fallbackModel || "").trim() || DEFAULT_GROQ_FAST_MODEL,
-    DEFAULT_GROQ_CHAT_MODEL,
-    DEFAULT_GROQ_FAST_MODEL,
-    "meta-llama/llama-4-scout-17b-16e-instruct",
-    "gemma2-9b-it"
-  ].filter(Boolean);
+  const cached = discoveredGroqModelsByKey.get(apiKey);
+  const discovered = cached && Date.now() - cached.fetchedAt < 15 * 60 * 1000 ? cached.models : [];
 
-  return selectAvailableModels(`groq:${apiKey}`, candidates);
+  const normalizedPrimary = normalizeGroqModel(primaryModel, DEFAULT_GROQ_CHAT_MODEL);
+  const normalizedFallback = normalizeGroqModel(fallbackModel, DEFAULT_GROQ_FAST_MODEL);
+
+  const baseCandidates =
+    discovered.length > 0
+      ? [
+          ...(discovered.includes(normalizedPrimary) ? [normalizedPrimary] : []),
+          ...(discovered.includes(normalizedFallback) ? [normalizedFallback] : []),
+          ...discovered
+        ]
+      : [
+          normalizedPrimary,
+          normalizedFallback,
+          DEFAULT_GROQ_CHAT_MODEL,
+          DEFAULT_GROQ_FAST_MODEL
+        ];
+
+  return selectAvailableModels(`groq:${apiKey}`, baseCandidates).slice(0, 3);
 }
 
 export async function fetchGroqChatModels(apiKey: string): Promise<string[]> {
@@ -90,7 +126,15 @@ export async function fetchGroqChatModels(apiKey: string): Promise<string[]> {
         .filter((id: string) => isSupportedGroqChatModel(id))
     : [];
 
-  return Array.from(new Set([...DEFAULT_GROQ_MODELS, ...list]));
+  if (list.length > 0) {
+    discoveredGroqModelsByKey.set(cleanKey, {
+      models: list,
+      fetchedAt: Date.now()
+    });
+    return list;
+  }
+
+  return DEFAULT_GROQ_MODELS;
 }
 
 export async function verifyGroqApiKey(
@@ -103,21 +147,29 @@ export async function verifyGroqApiKey(
   warning?: string;
   error?: string;
 }> {
-  const cleanKey = resolveGroqApiKey(apiKey);
-  if (!cleanKey) {
+  const raw = (apiKey || "").trim().replace(/^["']|["']$/g, "");
+  if (!raw) {
     return {
       success: false,
       models: DEFAULT_GROQ_MODELS,
       error: "Klucz Groq API jest wymagany."
     };
   }
+  if (!raw.startsWith("gsk_")) {
+    return {
+      success: false,
+      models: DEFAULT_GROQ_MODELS,
+      error: "Klucz Groq API musi zaczynać się od prefiksu gsk_ (console.groq.com)."
+    };
+  }
 
   try {
-    const models = await fetchGroqChatModels(cleanKey);
+    const models = await fetchGroqChatModels(raw);
+    groqKeyChatUnavailableUntil.delete(raw);
     return {
       success: true,
       models,
-      usedModel: preferredModel || DEFAULT_GROQ_CHAT_MODEL
+      usedModel: normalizeGroqModel(preferredModel, models[0] || DEFAULT_GROQ_CHAT_MODEL)
     };
   } catch (err: any) {
     const msg = String(err?.message || "");
@@ -210,7 +262,7 @@ export async function transcribeAudioWithGroq(params: {
       if (!response.ok) {
         const errText = await response.text().catch(() => "");
         const errorObj: any = new Error(
-          `Groq STT ${sttModel} error (${response.status}): ${errText.slice(0, 160)}`
+          `Groq STT ${sttModel} (${response.status}): ${errText.slice(0, 160)}`
         );
         errorObj.status = response.status;
         throw errorObj;
@@ -218,7 +270,6 @@ export async function transcribeAudioWithGroq(params: {
 
       const data: any = await response.json();
 
-      // Check Whisper no_speech_prob if segments are present in verbose_json
       if (Array.isArray(data?.segments) && data.segments.length > 0) {
         const avgNoSpeech =
           data.segments.reduce(
@@ -250,7 +301,9 @@ export async function transcribeAudioWithGroq(params: {
     } catch (err: any) {
       lastErr = err;
       markModelCooldown(`groq:${cleanKey}`, sttModel, err);
-      console.log(`[GroqSTT] ${sttModel} failed, trying fallback:`, err?.message || err);
+      if (isModelNotFoundError(err) || err?.status === 401 || err?.status === 403) {
+        break;
+      }
     }
   }
 
@@ -273,6 +326,15 @@ export async function generateGroqChatCompletion(params: {
     throw new Error("Brak klucza Groq API.");
   }
 
+  const keyDisabledUntil = groqKeyChatUnavailableUntil.get(cleanKey) || 0;
+  if (Date.now() < keyDisabledUntil) {
+    throw new Error("Groq chat models temporarily unavailable for this key.");
+  }
+
+  if (!discoveredGroqModelsByKey.has(cleanKey)) {
+    await fetchGroqChatModels(cleanKey).catch(() => {});
+  }
+
   const modelChain = buildGroqModelChain(
     cleanKey,
     params.primaryModel,
@@ -288,6 +350,7 @@ export async function generateGroqChatCompletion(params: {
   }
 
   let lastErr: any = null;
+  let notFoundCount = 0;
 
   for (const modelName of modelChain) {
     try {
@@ -336,10 +399,17 @@ export async function generateGroqChatCompletion(params: {
     } catch (err: any) {
       lastErr = err;
       markModelCooldown(`groq:${cleanKey}`, modelName, err);
-      if (err?.status === 401) {
+      if (err?.status === 401 || err?.status === 403) {
+        groqKeyChatUnavailableUntil.set(cleanKey, Date.now() + 10 * 60 * 1000);
         throw err;
       }
-      console.log(`[GroqChat] ${modelName} unavailable, trying next Groq model.`);
+      if (isModelNotFoundError(err)) {
+        notFoundCount++;
+        if (notFoundCount >= 2) {
+          groqKeyChatUnavailableUntil.set(cleanKey, Date.now() + 10 * 60 * 1000);
+          break;
+        }
+      }
     }
   }
 
@@ -362,6 +432,15 @@ export async function streamGroqChatCompletion(params: {
     throw new Error("Brak klucza Groq API.");
   }
 
+  const keyDisabledUntil = groqKeyChatUnavailableUntil.get(cleanKey) || 0;
+  if (Date.now() < keyDisabledUntil) {
+    throw new Error("Groq chat models temporarily unavailable for this key.");
+  }
+
+  if (!discoveredGroqModelsByKey.has(cleanKey)) {
+    await fetchGroqChatModels(cleanKey).catch(() => {});
+  }
+
   const modelChain = buildGroqModelChain(
     cleanKey,
     params.primaryModel,
@@ -377,6 +456,7 @@ export async function streamGroqChatCompletion(params: {
   }
 
   let lastErr: any = null;
+  let notFoundCount = 0;
 
   for (const modelName of modelChain) {
     if (params.signal?.aborted) {
@@ -479,17 +559,20 @@ export async function streamGroqChatCompletion(params: {
         };
       }
 
-      if (err?.status === 401) {
+      if (err?.status === 401 || err?.status === 403) {
+        groqKeyChatUnavailableUntil.set(cleanKey, Date.now() + 10 * 60 * 1000);
         throw err;
       }
 
-      if (isRateLimitError(err)) {
-        console.log(`[GroqStream] ${modelName} hit rate limit (429), switching to next Groq model.`);
-        continue;
+      if (isModelNotFoundError(err)) {
+        notFoundCount++;
+        if (notFoundCount >= 2) {
+          groqKeyChatUnavailableUntil.set(cleanKey, Date.now() + 10 * 60 * 1000);
+          break;
+        }
       }
-      console.log(`[GroqStream] ${modelName} failed, trying next model:`, err?.message || err);
     }
   }
 
-  throw lastErr || new Error("Groq LPU stream failed.");
+  throw lastErr || new Error("Groq LPU stream unavailable.");
 }

@@ -1,4 +1,4 @@
-import { resolveVoiceForSpeech } from './voiceCatalog';
+import { resolveVoiceForSpeech, resolvePolishVoiceForSpeech } from './voiceCatalog';
 import { isStandaloneAndroidApk } from '../utils/androidBridge';
 import { verifyGeminiKeyStandalone, verifyGroqKeyStandalone } from './standaloneAiFallback';
 
@@ -14,8 +14,8 @@ export const DEFAULT_GROQ_MODEL_LIST = [
   'llama-3.3-70b-versatile',
   'llama-3.1-8b-instant',
   'meta-llama/llama-4-scout-17b-16e-instruct',
-  'qwen-qwq-32b',
-  'gemma2-9b-it'
+  'qwen/qwen3-32b',
+  'openai/gpt-oss-20b'
 ];
 
 export interface VerifyKeyResult {
@@ -146,6 +146,17 @@ function getStoredSpeechPitch(): number | undefined {
   }
 }
 
+function getStoredPolishVoiceURI(): string {
+  try {
+    const raw = localStorage.getItem('fluent_buddy_preferences');
+    if (!raw) return '';
+    const parsed = JSON.parse(raw);
+    return typeof parsed?.selectedPolishVoiceURI === 'string' ? parsed.selectedPolishVoiceURI : '';
+  } catch {
+    return '';
+  }
+}
+
 export interface SpeakCallbacks {
   onStart?: () => void;
   onEnd?: () => void;
@@ -240,26 +251,32 @@ function buildUtterance(
   accent: 'american' | 'british' = 'american',
   rate: number = 0.95,
   voiceURI: string = '',
-  pitch?: number
+  pitch?: number,
+  forcePolish: boolean = false,
+  explicitPolishVoiceURI?: string
 ): SpeechSynthesisUtterance {
   const utterance = new SpeechSynthesisUtterance(text);
   const safeVoiceURI = voiceURI.startsWith('gemini:') ? '' : voiceURI;
   const voices = window.speechSynthesis.getVoices();
-  const isPolish = isPolishSegment(text);
+  const isPolish = forcePolish || isPolishSegment(text);
 
   if (isPolish) {
-    const plVoice = resolveBestPolishVoice(voices);
+    const targetPlURI = explicitPolishVoiceURI !== undefined ? explicitPolishVoiceURI : getStoredPolishVoiceURI();
+    const { voice: plVoice, preset: plPreset, lang: plLang } = resolvePolishVoiceForSpeech(voices, targetPlURI);
     const storedPitch = getStoredSpeechPitch();
     const effectivePitch =
       typeof pitch === 'number'
         ? pitch
+        : plPreset?.defaultPitch !== undefined
+        ? plPreset.defaultPitch
         : typeof storedPitch === 'number'
         ? storedPitch
         : 1.0;
 
-    utterance.rate = Math.min(2, Math.max(0.5, rate || 1.0));
+    const effectiveRate = rate || plPreset?.defaultRate || 0.98;
+    utterance.rate = Math.min(2, Math.max(0.5, effectiveRate));
     utterance.pitch = Math.min(2, Math.max(0.5, effectivePitch));
-    utterance.lang = plVoice?.lang || 'pl-PL';
+    utterance.lang = plVoice?.lang || plLang || 'pl-PL';
     if (plVoice) {
       utterance.voice = plVoice;
     }
@@ -428,6 +445,85 @@ export function speakText(
       scheduleSpeakingWatchdog();
     }
   }, 8000);
+
+  window.speechSynthesis.speak(utterance);
+}
+
+/**
+ * Speaks Polish text using the user's selected Polish lector (`selectedPolishVoiceURI`)
+ * with full Android native TTS & browser speechSynthesis support.
+ */
+export function speakPolishText(
+  textPl: string,
+  rate: number = 0.98,
+  polishVoiceURI?: string,
+  pitch?: number,
+  callbacks?: SpeakCallbacks
+) {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    callbacks?.onEnd?.();
+    return;
+  }
+
+  const cleanText = textPl.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim();
+  if (!cleanText) {
+    callbacks?.onEnd?.();
+    return;
+  }
+
+  stopSpeaking();
+  const myGen = activeSpeakGeneration;
+  const utterance = buildUtterance(cleanText, 'american', rate, '', pitch, true, polishVoiceURI);
+  activeUtterance = utterance;
+
+  let finished = false;
+  const finishOnce = (isErr = false) => {
+    if (finished || myGen !== activeSpeakGeneration) return;
+    finished = true;
+    clearActiveTimers();
+    if (activeUtterance === utterance) {
+      activeUtterance = null;
+    }
+    if (isErr) {
+      callbacks?.onError?.();
+    }
+    callbacks?.onEnd?.();
+  };
+
+  const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
+  const scheduleSpeakingWatchdog = () => {
+    clearActiveTimers();
+    const maxExpectedMs = Math.max(
+      6500,
+      Math.round((wordCount * 950) / Math.max(0.6, utterance.rate)) + 4500
+    );
+    activeSafetyTimer = setTimeout(() => {
+      if (finished || myGen !== activeSpeakGeneration) return;
+      if (window.speechSynthesis.speaking) {
+        activeSafetyTimer = setTimeout(() => finishOnce(false), 3000);
+      } else {
+        finishOnce(false);
+      }
+    }, maxExpectedMs);
+  };
+
+  utterance.onstart = () => {
+    if (myGen === activeSpeakGeneration) {
+      callbacks?.onStart?.();
+      scheduleSpeakingWatchdog();
+    }
+  };
+  utterance.onend = () => finishOnce(false);
+  utterance.onerror = () => finishOnce(true);
+
+  activeSafetyTimer = setTimeout(() => {
+    if (finished || myGen !== activeSpeakGeneration) return;
+    if (!window.speechSynthesis.speaking) {
+      finishOnce(false);
+    } else {
+      scheduleSpeakingWatchdog();
+    }
+  }, 7500);
 
   window.speechSynthesis.speak(utterance);
 }

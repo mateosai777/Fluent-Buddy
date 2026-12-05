@@ -1,5 +1,5 @@
 export type VoiceGender = 'female' | 'male' | 'neutral';
-export type VoiceRegion = 'US' | 'UK' | 'AU' | 'IE' | 'CA' | 'IN' | 'OTHER_EN' | 'OTHER';
+export type VoiceRegion = 'US' | 'UK' | 'AU' | 'IE' | 'CA' | 'IN' | 'PL' | 'OTHER_EN' | 'OTHER';
 
 export interface SystemVoicePreset {
   id: string;
@@ -24,6 +24,7 @@ export interface ClassifiedSystemVoice {
   gender: VoiceGender;
   isNaturalHD: boolean;
   isEnglish: boolean;
+  isPolish: boolean;
 }
 
 const FEMALE_NAME_HINTS = [
@@ -32,7 +33,8 @@ const FEMALE_NAME_HINTS = [
   'libby', 'serena', 'kate', 'martha', 'natasha', 'moira', 'emily', 'tessa', 'fiona',
   'veena', 'nicky', 'joanna', 'salli', 'kimberly', 'kendra', 'ivy', 'emma', 'amy',
   'olivia', 'claire', 'eva', 'ana', 'maisie', 'molly', 'neerja', 'clara', 'stephanie',
-  'shelley', 'sandy', 'flo', 'kathy', 'princess', 'vicki', 'heather', 'linda', 'heera'
+  'shelley', 'sandy', 'flo', 'kathy', 'princess', 'vicki', 'heather', 'linda', 'heera',
+  'zofia', 'paulina', 'agnieszka', 'ewa', 'maja', 'karolina', 'magda'
 ];
 
 const MALE_NAME_HINTS = [
@@ -40,7 +42,8 @@ const MALE_NAME_HINTS = [
   'david', 'mark', 'george', 'ryan', 'thomas', 'daniel', 'arthur', 'oliver', 'alex',
   'fred', 'william', 'lee', 'gordon', 'connor', 'liam', 'rishi', 'prabhat', 'james',
   'brian', 'matthew', 'joey', 'justin', 'russell', 'aaron', 'albert', 'bruce', 'ralph',
-  'junior', 'reed', 'rocko', 'eddy', 'grandpa', 'richard', 'sean', 'ravi', 'mitchell'
+  'junior', 'reed', 'rocko', 'eddy', 'grandpa', 'richard', 'sean', 'ravi', 'mitchell',
+  'marek', 'krzysztof', 'jacek', 'adam', 'piotr', 'tomasz'
 ];
 
 const NATURAL_HD_HINTS = [
@@ -200,16 +203,113 @@ export const SYSTEM_VOICE_PRESETS: SystemVoicePreset[] = [
   }
 ];
 
-export function detectVoiceRegion(lang: string): { region: VoiceRegion; regionLabel: string; isEnglish: boolean } {
+export const POLISH_VOICE_PRESETS: SystemVoicePreset[] = [
+  {
+    id: 'preset:pl-zofia-natural',
+    name: 'Zofia (Naturalny PL)',
+    region: 'PL',
+    regionLabel: 'PL · Polski Naturalny',
+    lang: 'pl-PL',
+    accent: 'american',
+    gender: 'female',
+    styleTag: 'Ciepły · Naturalny PL',
+    description: 'Ciepły, przyjazny kobiecy głos polski do podpowiedzi w „Słuchawkach w kieszeni” i wyjaśnień AI Buddy.',
+    preferredNames: ['zofia', 'google polski', 'paulina', 'agnieszka', 'ewa', 'maja', 'polski'],
+    defaultPitch: 1.02,
+    defaultRate: 0.98,
+    sampleText: 'Cześć! Jestem Zofia. Pomogę Ci ćwiczyć angielskie zwroty w słuchawkach i jasno wytłumaczę gramatykę po polsku.'
+  },
+  {
+    id: 'preset:pl-marek-mentor',
+    name: 'Marek (Męski Trener PL)',
+    region: 'PL',
+    regionLabel: 'PL · Polski Radiowy',
+    lang: 'pl-PL',
+    accent: 'american',
+    gender: 'male',
+    styleTag: 'Spokojny · Męski PL',
+    description: 'Wyrazisty, spokojny męski głos polski w stylu lektora audiobooków i podcastów.',
+    preferredNames: ['marek', 'krzysztof', 'jacek', 'adam', 'piotr', 'google polski', 'polski'],
+    defaultPitch: 0.92,
+    defaultRate: 0.98,
+    sampleText: 'Witaj na treningu! Najpierw podam Ci sytuację po polsku, a potem wspólnie przećwiczymy naturalny zwrot po angielsku.'
+  },
+  {
+    id: 'preset:pl-agnieszka-clear',
+    name: 'Agnieszka (Krystaliczny PL)',
+    region: 'PL',
+    regionLabel: 'PL · Wyraźna Dykcja',
+    lang: 'pl-PL',
+    accent: 'american',
+    gender: 'female',
+    styleTag: 'Krystaliczna Dykcja PL',
+    description: 'Wyrazista polska dykcja, idealna podczas spaceru, jazdy autem lub treningu bez ekranu.',
+    preferredNames: ['agnieszka', 'zofia', 'paulina', 'ewa', 'google polski', 'polski'],
+    defaultPitch: 1.05,
+    defaultRate: 0.95,
+    sampleText: 'Posłuchaj uważnie polskiego znaczenia i spróbuj odpowiedzieć na głos po angielsku w swoim własnym tempie.'
+  },
+  {
+    id: 'preset:pl-tomasz-calm',
+    name: 'Tomasz (Głęboki Ton PL)',
+    region: 'PL',
+    regionLabel: 'PL · Niski Ton',
+    lang: 'pl-PL',
+    accent: 'american',
+    gender: 'male',
+    styleTag: 'Głęboki · Relaksujący PL',
+    description: 'Niższy, stonowany głos polski — świetny do wieczornych powtórek ze słuchawkami w kieszeni.',
+    preferredNames: ['marek', 'krzysztof', 'adam', 'google polski', 'polski'],
+    defaultPitch: 0.86,
+    defaultRate: 0.94,
+    sampleText: 'Spokojnie pomyśl, jak wyrazić tę myśl po angielsku. Nie śpiesz się — najważniejsza jest płynność.'
+  },
+  {
+    id: 'preset:pl-klara-slow',
+    name: 'Klara (Wolniejszy Trener PL)',
+    region: 'PL',
+    regionLabel: 'PL · Wolno 0.85x',
+    lang: 'pl-PL',
+    accent: 'american',
+    gender: 'female',
+    styleTag: 'Wolno · Spokojnie PL',
+    description: 'Wolniejsze tempo polskiego lektora dla osób, które wolą spokojniejsze wprowadzenie do każdego zwrotu.',
+    preferredNames: ['zofia', 'paulina', 'agnieszka', 'google polski', 'polski'],
+    defaultPitch: 1.0,
+    defaultRate: 0.85,
+    sampleText: 'Mówię nieco wolniej, abyś mógł bez pośpiechu przełożyć każde polskie zdanie na naturalny angielski.'
+  },
+  {
+    id: 'preset:pl-piotr-dynamic',
+    name: 'Piotr (Dynamiczny Coach PL)',
+    region: 'PL',
+    regionLabel: 'PL · Dynamiczny 1.06x',
+    lang: 'pl-PL',
+    accent: 'american',
+    gender: 'male',
+    styleTag: 'Energiczny · Szybki PL',
+    description: 'Żwawsze tempo polskich pytań, dzięki któremu szybciej przechodzisz do mówienia po angielsku.',
+    preferredNames: ['marek', 'krzysztof', 'google polski', 'polski'],
+    defaultPitch: 0.96,
+    defaultRate: 1.06,
+    sampleText: 'Działamy dynamicznie! Słyszysz polski kontekst i od razu reagujesz po angielsku jak w prawdziwej rozmowie.'
+  }
+];
+
+export function detectVoiceRegion(lang: string, voiceName: string = ''): { region: VoiceRegion; regionLabel: string; isEnglish: boolean; isPolish: boolean } {
   const normalized = (lang || '').toLowerCase().replace('_', '-');
-  if (normalized.startsWith('en-us')) return { region: 'US', regionLabel: 'US (Amerykański)', isEnglish: true };
-  if (normalized.startsWith('en-gb') || normalized.startsWith('en-uk')) return { region: 'UK', regionLabel: 'UK (Brytyjski)', isEnglish: true };
-  if (normalized.startsWith('en-au')) return { region: 'AU', regionLabel: 'AU (Australijski)', isEnglish: true };
-  if (normalized.startsWith('en-ie')) return { region: 'IE', regionLabel: 'IE (Irlandzki)', isEnglish: true };
-  if (normalized.startsWith('en-ca')) return { region: 'CA', regionLabel: 'CA (Kanadyjski)', isEnglish: true };
-  if (normalized.startsWith('en-in')) return { region: 'IN', regionLabel: 'IN (Indyjski)', isEnglish: true };
-  if (normalized.startsWith('en')) return { region: 'OTHER_EN', regionLabel: `${lang} (Angielski)`, isEnglish: true };
-  return { region: 'OTHER', regionLabel: lang || 'System', isEnglish: false };
+  const lowerName = (voiceName || '').toLowerCase();
+  if (normalized.startsWith('pl') || lowerName.includes('polski') || lowerName.includes('polish')) {
+    return { region: 'PL', regionLabel: 'PL (Polski)', isEnglish: false, isPolish: true };
+  }
+  if (normalized.startsWith('en-us')) return { region: 'US', regionLabel: 'US (Amerykański)', isEnglish: true, isPolish: false };
+  if (normalized.startsWith('en-gb') || normalized.startsWith('en-uk')) return { region: 'UK', regionLabel: 'UK (Brytyjski)', isEnglish: true, isPolish: false };
+  if (normalized.startsWith('en-au')) return { region: 'AU', regionLabel: 'AU (Australijski)', isEnglish: true, isPolish: false };
+  if (normalized.startsWith('en-ie')) return { region: 'IE', regionLabel: 'IE (Irlandzki)', isEnglish: true, isPolish: false };
+  if (normalized.startsWith('en-ca')) return { region: 'CA', regionLabel: 'CA (Kanadyjski)', isEnglish: true, isPolish: false };
+  if (normalized.startsWith('en-in')) return { region: 'IN', regionLabel: 'IN (Indyjski)', isEnglish: true, isPolish: false };
+  if (normalized.startsWith('en')) return { region: 'OTHER_EN', regionLabel: `${lang} (Angielski)`, isEnglish: true, isPolish: false };
+  return { region: 'OTHER', regionLabel: lang || 'System', isEnglish: false, isPolish: false };
 }
 
 export function detectVoiceGender(voiceName: string): VoiceGender {
@@ -223,7 +323,7 @@ export function detectVoiceGender(voiceName: string): VoiceGender {
 }
 
 export function classifySystemVoice(voice: SpeechSynthesisVoice): ClassifiedSystemVoice {
-  const { region, regionLabel, isEnglish } = detectVoiceRegion(voice.lang);
+  const { region, regionLabel, isEnglish, isPolish } = detectVoiceRegion(voice.lang, voice.name);
   const lowerName = (voice.name || '').toLowerCase();
   const isNaturalHD = NATURAL_HD_HINTS.some(h => lowerName.includes(h)) || !voice.localService;
   return {
@@ -232,12 +332,58 @@ export function classifySystemVoice(voice: SpeechSynthesisVoice): ClassifiedSyst
     regionLabel,
     gender: detectVoiceGender(voice.name),
     isNaturalHD,
-    isEnglish
+    isEnglish,
+    isPolish
   };
 }
 
 export function findPresetById(voiceURI: string): SystemVoicePreset | undefined {
   return SYSTEM_VOICE_PRESETS.find(p => p.id === voiceURI);
+}
+
+export function findPolishPresetById(voiceURI: string): SystemVoicePreset | undefined {
+  return POLISH_VOICE_PRESETS.find(p => p.id === voiceURI);
+}
+
+export function resolvePolishVoiceForSpeech(
+  voices: SpeechSynthesisVoice[],
+  polishVoiceURI?: string
+): { voice: SpeechSynthesisVoice | null; preset?: SystemVoicePreset; lang: string } {
+  const preset = polishVoiceURI ? findPolishPresetById(polishVoiceURI) : undefined;
+  const polishVoices = voices.filter(v => {
+    const l = (v.lang || '').toLowerCase();
+    const n = (v.name || '').toLowerCase();
+    return l.startsWith('pl') || n.includes('polski') || n.includes('polish');
+  });
+
+  if (preset) {
+    for (const hint of preset.preferredNames) {
+      const match = polishVoices.find(v => v.name.toLowerCase().includes(hint));
+      if (match) return { voice: match, preset, lang: preset.lang };
+    }
+    const classifiedPl = polishVoices.map(classifySystemVoice);
+    const genderPlMatch =
+      classifiedPl.find(c => c.gender === preset.gender && c.isNaturalHD)?.voice ||
+      classifiedPl.find(c => c.gender === preset.gender)?.voice;
+    if (genderPlMatch) return { voice: genderPlMatch, preset, lang: preset.lang };
+    return { voice: polishVoices[0] || null, preset, lang: preset.lang };
+  }
+
+  if (polishVoiceURI) {
+    const exact = voices.find(v => v.voiceURI === polishVoiceURI || v.name === polishVoiceURI);
+    if (exact) return { voice: exact, lang: exact.lang || 'pl-PL' };
+  }
+
+  const classifiedPl = polishVoices.map(classifySystemVoice);
+  const autoPlVoice =
+    classifiedPl.find(c => c.isNaturalHD)?.voice ||
+    polishVoices[0] ||
+    null;
+
+  return {
+    voice: autoPlVoice,
+    lang: autoPlVoice?.lang || 'pl-PL'
+  };
 }
 
 /**

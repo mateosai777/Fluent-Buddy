@@ -16,6 +16,7 @@ import {
   Headphones
 } from 'lucide-react';
 import { UserPreferences, DailyStats, PhraseItem } from '../types';
+import type { VocabularyProgressStats } from '../utils/storage';
 import { speakText } from '../services/aiService';
 import { useLanguage } from '../i18n/LanguageContext';
 import { getResolvedAppearance } from '../utils/appearance';
@@ -23,7 +24,9 @@ import { PhraseLowFrictionDrawer } from '../components/PhraseLowFrictionDrawer';
 
 interface DashboardViewProps {
   preferences: UserPreferences;
+  onUpdatePreferences?: (prefs: Partial<UserPreferences>) => void;
   stats: DailyStats;
+  vocabStats?: VocabularyProgressStats;
   dailyPhrase: PhraseItem;
   isDailyPhraseInBook?: boolean;
   dueTodayCount?: number;
@@ -38,7 +41,9 @@ interface DashboardViewProps {
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   preferences,
+  onUpdatePreferences,
   stats,
+  vocabStats,
   dailyPhrase,
   isDailyPhraseInBook = false,
   dueTodayCount = 0,
@@ -193,12 +198,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* SRS Due Today Quick Nudge */}
-      {appearance.showSrsBanner && dueTodayCount > 0 && (
+      {/* Optimal 5–10 Daily Phrases Queue + Quick Limit Selector */}
+      {appearance.showSrsBanner && (
         <div className="bg-amber-50/90 dark:bg-amber-950/35 border border-amber-200/80 dark:border-amber-800/60 rounded-2xl px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 text-sm font-medium text-amber-950 dark:text-amber-100">
-            <RotateCw className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
-            <span>{t('dash.dueTodayBanner', { count: dueTodayCount })}</span>
+          <div className="space-y-1">
+            <div className="flex items-center gap-2.5 text-sm font-bold text-amber-950 dark:text-amber-100">
+              <RotateCw className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                {dueTodayCount > 0
+                  ? lang === 'en'
+                    ? `You have ${dueTodayCount} phrases for today (optimal daily dose: 5–10 phrases)`
+                    : `Masz ${dueTodayCount} zwrotów na dziś (optymalna dzienna porcja: ${preferences.dailyPhrasesLimit || 8} zwrotów)`
+                  : lang === 'en'
+                  ? `Today's batch of ${preferences.dailyPhrasesLimit || 8} phrases is complete! Great job.`
+                  : `Dzisiejsza porcja (${preferences.dailyPhrasesLimit || 8} zwrotów) została ukończona! Świetna robota.`}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-amber-800/90 dark:text-amber-200/80 pl-6">
+              <span>{lang === 'en' ? 'Daily dose:' : 'Dzienna porcja nauki:'}</span>
+              {([5, 8, 10] as const).map(limit => {
+                const isSelected = (preferences.dailyPhrasesLimit || 8) === limit;
+                return (
+                  <button
+                    key={limit}
+                    type="button"
+                    onClick={() => onUpdatePreferences?.({ dailyPhrasesLimit: limit })}
+                    className={`px-2.5 py-0.5 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-amber-600 text-white shadow-xs'
+                        : 'bg-white/80 dark:bg-slate-800 text-amber-900 dark:text-amber-200 hover:bg-amber-200/60'
+                    }`}
+                  >
+                    {limit} {lang === 'en' ? '/ day' : 'dziennie'}
+                  </button>
+                );
+              })}
+              {vocabStats && vocabStats.practicedTodayCount > 0 && (
+                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                  · {lang === 'en' ? `Done today: ${vocabStats.practicedTodayCount}` : `Przećwiczono dziś: ${vocabStats.practicedTodayCount}`}
+                </span>
+              )}
+            </div>
           </div>
           <button
             type="button"
@@ -208,6 +248,121 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             <span>{t('dash.openDue')}</span>
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
+        </div>
+      )}
+
+      {/* Licznik Poznanych Słów oraz Zwrotów (Learned Words & Phrases Counter) */}
+      {vocabStats && (
+        <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 border border-indigo-200/80 dark:border-indigo-900/60 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-teal-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <BookOpen className="w-4 h-4" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                  {lang === 'en'
+                    ? 'Learned Words & Phrases Counter'
+                    : 'Licznik Poznanych Słów oraz Zwrotów'}
+                </h3>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {lang === 'en'
+                    ? 'Your cumulative English vocabulary from practiced phrases, AI Buddy conversations, and mastered expressions'
+                    : 'Twoje łączne słownictwo z przećwiczonych zwrotów, rozmów z AI Buddy oraz utrwalonych wyrażeń'}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('phrasebook')}
+              className="self-start sm:self-center px-3 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+            >
+              <span>{lang === 'en' ? 'Open Phrasebook' : 'Otwórz bazę zwrotów'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* 1. Poznane Słowa */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-indigo-50/90 to-white dark:from-indigo-950/40 dark:to-slate-900 border border-indigo-200/70 dark:border-indigo-800/60 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                  {lang === 'en' ? '🔤 Learned Words' : '🔤 Poznane słowa (EN)'}
+                </div>
+                <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                  {vocabStats.learnedWordsCount}
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                  {lang === 'en'
+                    ? `${vocabStats.masteredWordsCount} mastered · ${vocabStats.totalAvailableWordsCount} in database`
+                    : `${vocabStats.masteredWordsCount} utrwalonych · z ${vocabStats.totalAvailableWordsCount} w bazie`}
+                </div>
+              </div>
+              <div className="w-11 h-11 rounded-2xl bg-indigo-600/10 dark:bg-indigo-400/10 text-indigo-600 dark:text-indigo-300 font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                {vocabStats.totalAvailableWordsCount > 0
+                  ? `${Math.min(100, Math.round((vocabStats.learnedWordsCount / vocabStats.totalAvailableWordsCount) * 100))}%`
+                  : '0%'}
+              </div>
+            </div>
+
+            {/* 2. Poznane Zwroty (Łącznie w nauce + opanowane) */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-teal-50/90 to-white dark:from-teal-950/40 dark:to-slate-900 border border-teal-200/70 dark:border-teal-800/60 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-teal-700 dark:text-teal-300">
+                  {lang === 'en' ? '💬 Learned Phrases' : '💬 Poznane zwroty'}
+                </div>
+                <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                  {vocabStats.learnedPhrasesCount}{' '}
+                  <span className="text-xs font-semibold text-slate-400">
+                    / {vocabStats.totalPhrasesCount}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                  {lang === 'en'
+                    ? `${vocabStats.masteredPhrasesCount} mastered · ${vocabStats.inProgressPhrasesCount} in progress`
+                    : `${vocabStats.masteredPhrasesCount} opanowanych · ${vocabStats.inProgressPhrasesCount} w nauce`}
+                </div>
+              </div>
+              <div className="w-11 h-11 rounded-2xl bg-teal-600/10 dark:bg-teal-400/10 text-teal-700 dark:text-teal-300 font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                {vocabStats.totalPhrasesCount > 0
+                  ? `${Math.min(100, Math.round((vocabStats.learnedPhrasesCount / vocabStats.totalPhrasesCount) * 100))}%`
+                  : '0%'}
+              </div>
+            </div>
+
+            {/* 3. Dzisiejsza Porcja (5-10 zwrotów) */}
+            <div className="p-4 rounded-2xl bg-gradient-to-br from-amber-50/90 to-white dark:from-amber-950/40 dark:to-slate-900 border border-amber-200/70 dark:border-amber-800/60 flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                  {lang === 'en' ? '🎯 Daily Phrases Goal' : '🎯 Zwroty przećwiczone dziś'}
+                </div>
+                <div className="text-2xl font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5">
+                  {vocabStats.practicedTodayCount}{' '}
+                  <span className="text-xs font-semibold text-slate-400">
+                    / {preferences.dailyPhrasesLimit || 8}
+                  </span>
+                </div>
+                <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                  {dueTodayCount > 0
+                    ? lang === 'en'
+                      ? `${dueTodayCount} left for today`
+                      : `Pozostało na dziś: ${dueTodayCount}`
+                    : lang === 'en'
+                    ? 'Daily target achieved!'
+                    : 'Dzisiejszy cel osiągnięty!'}
+                </div>
+              </div>
+              <div className="w-11 h-11 rounded-2xl bg-amber-600/10 dark:bg-amber-400/10 text-amber-700 dark:text-amber-300 font-extrabold text-xs flex items-center justify-center shrink-0 tabular-nums">
+                {Math.min(
+                  100,
+                  Math.round(
+                    (vocabStats.practicedTodayCount / Math.max(1, preferences.dailyPhrasesLimit || 8)) * 100
+                  )
+                )}
+                %
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
@@ -248,10 +403,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
           <div>
             <div className="text-xl font-bold text-slate-900 dark:text-white tabular-nums">
-              {stats.phrasesMastered}
+              {vocabStats ? `${vocabStats.learnedPhrasesCount} (${stats.phrasesMastered})` : stats.phrasesMastered}
             </div>
             <div className="text-xs text-slate-500 dark:text-slate-400 font-medium">
-              {t('dash.stat.mastered')}
+              {lang === 'en' ? 'Learned (Mastered)' : 'Poznane zwroty (Opanowane)'}
             </div>
           </div>
         </div>

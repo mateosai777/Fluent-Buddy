@@ -21,6 +21,8 @@ import {
   getTodayDateKey,
   computeNextSrsState,
   isPhraseDueToday,
+  getDailyDuePhrases,
+  computeVocabularyProgressStats,
   getResolvedExaminerThresholds
 } from './utils/storage';
 import { applyAppearanceToDocument, getResolvedAppearance } from './utils/appearance';
@@ -859,12 +861,20 @@ export default function App() {
     };
   }, [stats, phrases]);
 
-  // SRS Due Today count for active CEFR level (shown on Dashboard & BottomNav)
+  // Optimal Daily Batch (5–10 phrases/day, default 8) for active CEFR level (shown on Dashboard & BottomNav)
   const dueTodayCount = useMemo(() => {
-    return phrases.filter(
-      p => matchesActivePhraseLevel(p, preferences.level) && isPhraseDueToday(p)
+    return getDailyDuePhrases(
+      phrases,
+      preferences.level,
+      getTodayDateKey(),
+      preferences.dailyPhrasesLimit || 8
     ).length;
-  }, [phrases, preferences.level]);
+  }, [phrases, preferences.level, preferences.dailyPhrasesLimit]);
+
+  const vocabStats = useMemo(
+    () => computeVocabularyProgressStats(phrases, sessions, buddyMemory),
+    [phrases, sessions, buddyMemory]
+  );
 
   const existingPhraseKeys = useMemo(
     () => new Set(phrases.map(p => p.phrase.trim().toLowerCase().replace(/[.!?]+$/, ''))),
@@ -946,7 +956,9 @@ export default function App() {
           {activeTab === 'dashboard' && (
             <DashboardView
               preferences={preferences}
+              onUpdatePreferences={updatePreferences}
               stats={effectiveStats}
+              vocabStats={vocabStats}
               dailyPhrase={dailyPhrase}
               isDailyPhraseInBook={isDailyPhraseInBook}
               dueTodayCount={dueTodayCount}
@@ -1020,6 +1032,7 @@ export default function App() {
           {activeTab === 'phrasebook' && (
             <PhrasebookView
               phrases={phrases}
+              vocabStats={vocabStats}
               preferences={preferences}
               onUpdatePreferences={updatePreferences}
               onAddPhrase={handleAddPhrase}

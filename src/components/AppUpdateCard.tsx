@@ -26,6 +26,18 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.22.8',
+    date: '05.12.2026',
+    build: '3780 (051226-0400)',
+    title: 'Naturalne „Słuchawki w kieszeni” bez powtórzeń, Przełącznik Lektor EN / Lektor PL, Optymalna Dzienna Porcja 5–10 Zwrotów oraz Licznik Poznanych Słów i Zwrotów',
+    changes: [
+      'Usprawniono moduł „Słuchawki w kieszeni” (Audio Coach): trwała historia wylosowanych zwrotów gwarantuje zero powtarzania tych samych zwrotów między sesjami, dodano 16 naturalnych konwersacyjnych podpowiedzi po polsku oraz płynne skracanie pauzy po poprawnej odpowiedzi głosem.',
+      'W sekcji „Głos i prędkość lektora AI” dodano przełącznik [🇬🇧 Lektor EN] / [🇵🇱 Lektor PL] z 6 gotowymi profilami polskiego lektora (Zofia, Marek, Agnieszka, Tomasz, Klara, Piotr) oraz wyborem systemowych głosów pl-PL.',
+      'Zoptymalizowano dzienną kolejkę „Zwroty na dziś” do realistycznej porcji 5–10 zwrotów na dzień (domyślnie 8, z szybkim przełącznikiem 5 / 8 / 10 dziennie) zamiast 170 zwrotów naraz.',
+      'Dodano widoczny „Licznik Poznanych Słów oraz Zwrotów” na ekranie głównym (Dashboard) oraz w zakładce Zwroty.'
+    ]
+  },
+  {
     version: '3.22.7',
     date: '05.12.2026',
     build: '3770 (051226-0300)',

@@ -40,13 +40,17 @@ import {
   DEFAULT_MODEL_LIST,
   DEFAULT_GROQ_MODEL_LIST,
   speakText,
+  speakPolishText,
   stopSpeaking
 } from '../services/aiService';
 import {
   SYSTEM_VOICE_PRESETS,
+  POLISH_VOICE_PRESETS,
   classifySystemVoice,
   findPresetById,
+  findPolishPresetById,
   resolveVoiceForSpeech,
+  resolvePolishVoiceForSpeech,
   type VoiceRegion,
   type VoiceGender
 } from '../services/voiceCatalog';
@@ -186,6 +190,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [groqModelsRefreshedMsg, setGroqModelsRefreshedMsg] = useState('');
 
   const [allSystemVoices, setAllSystemVoices] = useState<SpeechSynthesisVoice[]>([]);
+  const [activeVoiceLangTab, setActiveVoiceLangTab] = useState<'en' | 'pl'>('en');
   const [voiceRegionFilter, setVoiceRegionFilter] = useState<'ALL_EN' | VoiceRegion | 'ALL_LANGS'>('ALL_EN');
   const [voiceGenderFilter, setVoiceGenderFilter] = useState<'all' | VoiceGender | 'hd'>('all');
   const [voiceSearch, setVoiceSearch] = useState('');
@@ -223,11 +228,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       allSystemVoices
         .map(classifySystemVoice)
         .sort((a, b) => {
-          if (a.isEnglish !== b.isEnglish) return a.isEnglish ? -1 : 1;
+          if (activeVoiceLangTab === 'pl') {
+            if (a.isPolish !== b.isPolish) return a.isPolish ? -1 : 1;
+          } else {
+            if (a.isEnglish !== b.isEnglish) return a.isEnglish ? -1 : 1;
+          }
           if (a.isNaturalHD !== b.isNaturalHD) return a.isNaturalHD ? -1 : 1;
           return a.voice.name.localeCompare(b.voice.name);
         }),
-    [allSystemVoices]
+    [allSystemVoices, activeVoiceLangTab]
   );
 
   const englishVoicesCount = useMemo(
@@ -235,16 +244,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     [classifiedVoices]
   );
 
+  const polishVoicesCount = useMemo(
+    () => classifiedVoices.filter(v => v.isPolish).length,
+    [classifiedVoices]
+  );
+
   const filteredSystemVoices = useMemo(() => {
     const q = voiceSearch.trim().toLowerCase();
     return classifiedVoices.filter(item => {
-      if (voiceRegionFilter === 'ALL_EN' && !item.isEnglish) return false;
-      if (
-        voiceRegionFilter !== 'ALL_EN' &&
-        voiceRegionFilter !== 'ALL_LANGS' &&
-        item.region !== voiceRegionFilter
-      ) {
-        return false;
+      if (activeVoiceLangTab === 'pl') {
+        if (voiceRegionFilter !== 'ALL_LANGS' && !item.isPolish) return false;
+      } else {
+        if (voiceRegionFilter === 'ALL_EN' && !item.isEnglish) return false;
+        if (
+          voiceRegionFilter !== 'ALL_EN' &&
+          voiceRegionFilter !== 'ALL_LANGS' &&
+          item.region !== voiceRegionFilter
+        ) {
+          return false;
+        }
       }
       if (voiceGenderFilter === 'hd' && !item.isNaturalHD) return false;
       if (
@@ -259,11 +277,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       }
       return true;
     });
-  }, [classifiedVoices, voiceRegionFilter, voiceGenderFilter, voiceSearch]);
+  }, [classifiedVoices, activeVoiceLangTab, voiceRegionFilter, voiceGenderFilter, voiceSearch]);
 
   const activePreset = useMemo(
     () => findPresetById(preferences.selectedVoiceURI || ''),
     [preferences.selectedVoiceURI]
+  );
+
+  const activePolishPreset = useMemo(
+    () => findPolishPresetById(preferences.selectedPolishVoiceURI || ''),
+    [preferences.selectedPolishVoiceURI]
   );
 
   // Gracefully reset legacy gemini:* voice selection back to Auto
@@ -281,6 +304,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         preferences.accent
       ),
     [allSystemVoices, preferences.selectedVoiceURI, preferences.accent]
+  );
+
+  const activeResolvedPolishVoice = useMemo(
+    () => resolvePolishVoiceForSpeech(allSystemVoices, preferences.selectedPolishVoiceURI || ''),
+    [allSystemVoices, preferences.selectedPolishVoiceURI]
   );
 
   // Live debounced API key verification ONLY when user modifies the key input
@@ -490,6 +518,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleTestVoice = () => {
+    if (activeVoiceLangTab === 'pl') {
+      const samplePl =
+        activePolishPreset?.sampleText ||
+        'Cześć! Jestem Twoim polskim lektorem. Będę podpowiadać Ci polskie zwroty w Słuchawkach w kieszeni oraz tłumaczyć zagadnienia w AI Buddy.';
+      speakPolishText(
+        samplePl,
+        preferences.speechRate || 0.98,
+        preferences.selectedPolishVoiceURI || '',
+        preferences.speechPitch ?? 1.0
+      );
+      return;
+    }
     const sample =
       activePreset?.sampleText ||
       'Hello! I am your AI English speaking coach. How are you enjoying our conversation today?';
@@ -503,6 +543,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const handleSelectPreset = (presetId: string, previewNow: boolean = false) => {
+    if (presetId.startsWith('preset:pl-')) {
+      const plPreset = findPolishPresetById(presetId);
+      if (!plPreset) return;
+      onUpdatePreferences({
+        selectedPolishVoiceURI: plPreset.id
+      });
+      if (previewNow) {
+        speakPolishText(plPreset.sampleText, plPreset.defaultRate, plPreset.id, plPreset.defaultPitch);
+      }
+      return;
+    }
     const preset = findPresetById(presetId);
     if (!preset) return;
     onUpdatePreferences({
@@ -518,6 +569,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handlePreviewPreset = (e: React.MouseEvent, presetId: string) => {
     e.stopPropagation();
+    if (presetId.startsWith('preset:pl-')) {
+      const plPreset = findPolishPresetById(presetId);
+      if (!plPreset) return;
+      speakPolishText(plPreset.sampleText, plPreset.defaultRate, plPreset.id, plPreset.defaultPitch);
+      return;
+    }
     const preset = findPresetById(presetId);
     if (!preset) return;
     speakText(preset.sampleText, preset.accent, preset.defaultRate, preset.id, preset.defaultPitch);
@@ -525,6 +582,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handlePreviewSystemVoice = (e: React.MouseEvent, voice: SpeechSynthesisVoice) => {
     e.stopPropagation();
+    const isPl =
+      (voice.lang || '').toLowerCase().startsWith('pl') ||
+      (voice.name || '').toLowerCase().includes('polski') ||
+      activeVoiceLangTab === 'pl';
+    if (isPl) {
+      speakPolishText(
+        `Cześć! Mówi ${voice.name.split(' ')[0]}. Zaczynamy wspólny trening angielskich zwrotów?`,
+        preferences.speechRate || 0.98,
+        voice.voiceURI,
+        preferences.speechPitch ?? 1.0
+      );
+      return;
+    }
     speakText(
       `Hi! This is ${voice.name.split(' ')[0]} speaking. Ready to practice English together?`,
       preferences.accent,
@@ -1036,9 +1106,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <Volume2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">Głos i Prędkość Lektora AI</h3>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">Głos i Prędkość Lektora AI (Lektor EN &amp; Lektor PL)</h3>
               <p className="text-xs text-slate-500">
-                Wybierz jeden z 10 gotowych profili lektorów lub dowolny głos systemowy z urządzenia ({englishVoicesCount} EN / {allSystemVoices.length} wszystkich).
+                Przełączaj między Lektorem EN i Lektorem PL — wybierz gotowy profil lub głos systemowy ({englishVoicesCount} EN / {polishVoicesCount} PL / {allSystemVoices.length} wszystkich).
               </p>
             </div>
           </div>
@@ -1046,7 +1116,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={handleRefreshSystemVoices}
-              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5"
+              className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors flex items-center gap-1.5 cursor-pointer"
               title="Odśwież listę głosów systemowych"
             >
               <RefreshCw className="w-3.5 h-3.5" />
@@ -1055,15 +1125,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <button
               type="button"
               onClick={handleTestVoice}
-              className="px-4 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-xs font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1.5"
+              className="px-4 py-2 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 text-xs font-semibold hover:bg-indigo-100 transition-colors flex items-center gap-1.5 cursor-pointer"
             >
               <Volume2 className="w-3.5 h-3.5" />
-              <span>Testuj głos</span>
+              <span>{activeVoiceLangTab === 'pl' ? 'Testuj Lektora PL' : 'Testuj Lektora EN'}</span>
             </button>
             <button
               type="button"
               onClick={stopSpeaking}
-              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600 transition-colors"
+              className="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-rose-600 transition-colors cursor-pointer"
               title="Zatrzymaj odtwarzanie"
             >
               <Square className="w-3.5 h-3.5" />
@@ -1075,45 +1145,126 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {!collapsedSections.voice && (
           <div className="space-y-6 pt-4 border-t border-slate-100 dark:border-slate-800 animate-in fade-in">
 
-        {/* Currently Active Voice Summary */}
-        <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 flex-wrap">
-            <span className="font-bold text-indigo-700 dark:text-indigo-300">Aktywny lektor:</span>
-            <span className="font-semibold">
-              {activePreset
-                ? `${activePreset.name} (${activePreset.regionLabel})`
-                : preferences.selectedVoiceURI && !preferences.selectedVoiceURI.startsWith('gemini:')
-                ? activeResolvedVoice.voice?.name || preferences.selectedVoiceURI
-                : 'Automatyczny (Auto)'}
+        {/* Prominent Switcher: Lektor EN vs Lektor PL */}
+        <div className="grid grid-cols-2 gap-2.5 p-1.5 rounded-2xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveVoiceLangTab('en');
+              setVoiceRegionFilter('ALL_EN');
+            }}
+            className={`py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              activeVoiceLangTab === 'en'
+                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-500/20'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/50'
+            }`}
+          >
+            <span>🇬🇧 Lektor EN (Angielski)</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeVoiceLangTab === 'en'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+            }`}>
+              {activePreset ? activePreset.name : 'Auto EN'}
             </span>
-            {activeResolvedVoice.voice && (
-              <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                → silnik: {activeResolvedVoice.voice.name} ({activeResolvedVoice.voice.lang})
-              </span>
-            )}
-          </div>
-          {preferences.selectedVoiceURI && (
-            <button
-              type="button"
-              onClick={() => onUpdatePreferences({ selectedVoiceURI: '', speechPitch: 1.0 })}
-              className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
-            >
-              Przywróć Auto
-            </button>
-          )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveVoiceLangTab('pl');
+              setVoiceRegionFilter('PL');
+            }}
+            className={`py-3 px-4 rounded-xl text-xs sm:text-sm font-extrabold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+              activeVoiceLangTab === 'pl'
+                ? 'bg-rose-600 text-white shadow-md shadow-rose-500/20'
+                : 'text-slate-700 dark:text-slate-300 hover:bg-white/60 dark:hover:bg-slate-700/50'
+            }`}
+          >
+            <span>🇵🇱 Lektor PL (Polski)</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              activeVoiceLangTab === 'pl'
+                ? 'bg-white/20 text-white'
+                : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+            }`}>
+              {activePolishPreset ? activePolishPreset.name.split(' ')[0] : 'Auto PL'}
+            </span>
+          </button>
         </div>
 
-        {/* 1. Curated System Voice Profiles (10 Ready-to-use Voices) */}
+        {/* Currently Active Voice Summary (EN or PL) */}
+        {activeVoiceLangTab === 'en' ? (
+          <div className="p-3.5 rounded-2xl bg-indigo-50/70 dark:bg-indigo-950/30 border border-indigo-200/70 dark:border-indigo-900/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 flex-wrap">
+              <span className="font-bold text-indigo-700 dark:text-indigo-300">🇬🇧 Aktywny Lektor EN:</span>
+              <span className="font-semibold">
+                {activePreset
+                  ? `${activePreset.name} (${activePreset.regionLabel})`
+                  : preferences.selectedVoiceURI && !preferences.selectedVoiceURI.startsWith('gemini:')
+                  ? activeResolvedVoice.voice?.name || preferences.selectedVoiceURI
+                  : 'Automatyczny (Auto EN)'}
+              </span>
+              {activeResolvedVoice.voice && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  → silnik: {activeResolvedVoice.voice.name} ({activeResolvedVoice.voice.lang})
+                </span>
+              )}
+            </div>
+            {preferences.selectedVoiceURI && (
+              <button
+                type="button"
+                onClick={() => onUpdatePreferences({ selectedVoiceURI: '', speechPitch: 1.0 })}
+                className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Przywróć Auto EN
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="p-3.5 rounded-2xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-900/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200 flex-wrap">
+              <span className="font-bold text-rose-700 dark:text-rose-300">🇵🇱 Aktywny Lektor PL:</span>
+              <span className="font-semibold">
+                {activePolishPreset
+                  ? `${activePolishPreset.name} (${activePolishPreset.regionLabel})`
+                  : preferences.selectedPolishVoiceURI
+                  ? activeResolvedPolishVoice.voice?.name || preferences.selectedPolishVoiceURI
+                  : 'Automatyczny (Auto PL)'}
+              </span>
+              {activeResolvedPolishVoice.voice && (
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  → silnik: {activeResolvedPolishVoice.voice.name} ({activeResolvedPolishVoice.voice.lang})
+                </span>
+              )}
+            </div>
+            {preferences.selectedPolishVoiceURI && (
+              <button
+                type="button"
+                onClick={() => onUpdatePreferences({ selectedPolishVoiceURI: '' })}
+                className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+              >
+                Przywróć Auto PL
+              </button>
+            )}
+          </div>
+        )}
+
+        {/* 1. Curated System Voice Profiles (EN or PL depending on activeVoiceLangTab) */}
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              Gotowe profile lektorów systemowych (10 stylów US / UK / AU / IE)
+              {activeVoiceLangTab === 'pl'
+                ? 'Gotowe profile Lektora PL (6 polskich głosów do Słuchawek w kieszeni i wyjaśnień)'
+                : 'Gotowe profile Lektora EN (10 stylów US / UK / AU / IE)'}
             </label>
             <span className="text-[11px] text-slate-400">Kliknij kartę, aby wybrać, lub ▶ aby odsłuchać</span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-2.5">
-            {SYSTEM_VOICE_PRESETS.map(preset => {
-              const isSelected = preferences.selectedVoiceURI === preset.id;
+            {(activeVoiceLangTab === 'pl' ? POLISH_VOICE_PRESETS : SYSTEM_VOICE_PRESETS).map(preset => {
+              const isSelected =
+                activeVoiceLangTab === 'pl'
+                  ? preferences.selectedPolishVoiceURI === preset.id
+                  : preferences.selectedVoiceURI === preset.id;
               return (
                 <div
                   key={preset.id}
@@ -1128,7 +1279,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }}
                   className={`p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex items-start justify-between gap-2.5 ${
                     isSelected
-                      ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/15'
+                      ? activeVoiceLangTab === 'pl'
+                        ? 'border-rose-600 bg-rose-50/70 dark:bg-rose-950/50 ring-2 ring-rose-500/15'
+                        : 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 ring-2 ring-indigo-500/15'
                       : 'border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 bg-slate-50/50 dark:bg-slate-800/40'
                   }`}
                 >
@@ -1149,7 +1302,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       >
                         {preset.gender === 'female' ? 'Kobiecy' : 'Męski'}
                       </span>
-                      <span className="text-[10px] text-indigo-600 dark:text-indigo-400 font-medium">
+                      <span className={`text-[10px] font-medium ${
+                        activeVoiceLangTab === 'pl'
+                          ? 'text-rose-600 dark:text-rose-400'
+                          : 'text-indigo-600 dark:text-indigo-400'
+                      }`}>
                         {preset.styleTag}
                       </span>
                     </div>
@@ -1160,9 +1317,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   <button
                     type="button"
                     onClick={e => handlePreviewPreset(e, preset.id)}
-                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors ${
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                        ? activeVoiceLangTab === 'pl'
+                          ? 'bg-rose-600 text-white hover:bg-rose-700'
+                          : 'bg-indigo-600 text-white hover:bg-indigo-700'
                         : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50'
                     }`}
                     title={`Odsłuchaj próbkę: ${preset.name}`}
@@ -1179,7 +1338,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              Wszystkie głosy systemowe zainstalowane na tym urządzeniu ({filteredSystemVoices.length})
+              {activeVoiceLangTab === 'pl'
+                ? `Głosy systemowe PL zainstalowane na tym urządzeniu (${filteredSystemVoices.length})`
+                : `Głosy systemowe EN zainstalowane na tym urządzeniu (${filteredSystemVoices.length})`}
             </label>
             <div className="relative w-full sm:w-64">
               <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1187,7 +1348,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 type="text"
                 value={voiceSearch}
                 onChange={e => setVoiceSearch(e.target.value)}
-                placeholder="Szukaj (np. Google, Aria, Daniel)..."
+                placeholder={activeVoiceLangTab === 'pl' ? 'Szukaj (np. Zofia, Marek, Google)...' : 'Szukaj (np. Google, Aria, Daniel)...'}
                 className="w-full pl-8 pr-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white outline-none focus:border-indigo-600"
               />
             </div>
@@ -1195,31 +1356,53 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           {/* Region & Gender/Quality Filters */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {(
-              [
-                { id: 'ALL_EN', label: 'Wszystkie EN' },
-                { id: 'US', label: 'US' },
-                { id: 'UK', label: 'UK' },
-                { id: 'AU', label: 'AU' },
-                { id: 'IE', label: 'IE' },
-                { id: 'CA', label: 'CA' },
-                { id: 'IN', label: 'IN' },
-                { id: 'ALL_LANGS', label: 'Wszystkie języki systemu' }
-              ] as const
-            ).map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setVoiceRegionFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
-                  voiceRegionFilter === tab.id
-                    ? 'bg-indigo-600 text-white'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
+            {activeVoiceLangTab === 'pl' ? (
+              (
+                [
+                  { id: 'PL', label: '🇵🇱 Tylko Polskie (pl-PL)' },
+                  { id: 'ALL_LANGS', label: 'Wszystkie języki systemu' }
+                ] as const
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setVoiceRegionFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    voiceRegionFilter === tab.id || (tab.id === 'PL' && voiceRegionFilter !== 'ALL_LANGS')
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))
+            ) : (
+              (
+                [
+                  { id: 'ALL_EN', label: 'Wszystkie EN' },
+                  { id: 'US', label: 'US' },
+                  { id: 'UK', label: 'UK' },
+                  { id: 'AU', label: 'AU' },
+                  { id: 'IE', label: 'IE' },
+                  { id: 'CA', label: 'CA' },
+                  { id: 'IN', label: 'IN' },
+                  { id: 'ALL_LANGS', label: 'Wszystkie języki systemu' }
+                ] as const
+              ).map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setVoiceRegionFilter(tab.id)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    voiceRegionFilter === tab.id
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))
+            )}
 
             <span className="mx-1 text-slate-300 dark:text-slate-700">|</span>
 
@@ -1235,7 +1418,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 key={g.id}
                 type="button"
                 onClick={() => setVoiceGenderFilter(g.id)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
                   voiceGenderFilter === g.id
                     ? 'bg-purple-600 text-white'
                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -1250,17 +1433,28 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="max-h-56 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-800 divide-y divide-slate-100 dark:divide-slate-800/80 bg-slate-50/40 dark:bg-slate-950/30">
             {filteredSystemVoices.length === 0 ? (
               <div className="p-4 text-center text-xs text-slate-400">
-                Brak głosów systemowych dla wybranych filtrów. Kliknij „Wszystkie EN” lub „Odśwież”.
+                {activeVoiceLangTab === 'pl'
+                  ? 'Brak głosów polskich dla wybranych filtrów. Wybierz jeden z 6 gotowych profili Lektora PL powyżej lub kliknij „Wszystkie języki systemu”.'
+                  : 'Brak głosów systemowych dla wybranych filtrów. Kliknij „Wszystkie EN” lub „Odśwież”.'}
               </div>
             ) : (
               filteredSystemVoices.map(({ voice, regionLabel, gender, isNaturalHD }) => {
-                const isSelected = preferences.selectedVoiceURI === voice.voiceURI;
+                const isSelected =
+                  activeVoiceLangTab === 'pl'
+                    ? preferences.selectedPolishVoiceURI === voice.voiceURI
+                    : preferences.selectedVoiceURI === voice.voiceURI;
                 return (
                   <div
                     key={`${voice.voiceURI}-${voice.lang}`}
                     role="button"
                     tabIndex={0}
                     onClick={() => {
+                      if (activeVoiceLangTab === 'pl') {
+                        onUpdatePreferences({
+                          selectedPolishVoiceURI: voice.voiceURI
+                        });
+                        return;
+                      }
                       const nextAccent: AccentType = voice.lang.toLowerCase().includes('gb')
                         ? 'british'
                         : preferences.accent;
@@ -1272,17 +1466,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onKeyDown={e => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        onUpdatePreferences({ selectedVoiceURI: voice.voiceURI });
+                        if (activeVoiceLangTab === 'pl') {
+                          onUpdatePreferences({ selectedPolishVoiceURI: voice.voiceURI });
+                        } else {
+                          onUpdatePreferences({ selectedVoiceURI: voice.voiceURI });
+                        }
                       }
                     }}
                     className={`px-3.5 py-2.5 flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                       isSelected
-                        ? 'bg-indigo-50/90 dark:bg-indigo-950/50'
+                        ? activeVoiceLangTab === 'pl'
+                          ? 'bg-rose-50/90 dark:bg-rose-950/50'
+                          : 'bg-indigo-50/90 dark:bg-indigo-950/50'
                         : 'hover:bg-white dark:hover:bg-slate-800/60'
                     }`}
                   >
                     <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                      {isSelected && <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0" />}
+                      {isSelected && (
+                        <Check className={`w-3.5 h-3.5 shrink-0 ${
+                          activeVoiceLangTab === 'pl' ? 'text-rose-600' : 'text-indigo-600'
+                        }`} />
+                      )}
                       <span className="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">
                         {voice.name}
                       </span>
@@ -1305,7 +1509,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <button
                       type="button"
                       onClick={e => handlePreviewSystemVoice(e, voice)}
-                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 text-[11px] font-semibold flex items-center gap-1 shrink-0"
+                      className="px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-50 text-[11px] font-semibold flex items-center gap-1 shrink-0 cursor-pointer"
                     >
                       <Play className="w-3 h-3 fill-current" />
                       <span>Odsłuchaj</span>

@@ -191,8 +191,8 @@ IMPORTANT: In "recurring_mistakes", every "original" field MUST be an exact subs
       if (groqRes.text) {
         rawJson = groqRes.text;
       }
-    } catch (groqErr: any) {
-      console.log("[BuddyAnalyst] Groq failed, falling back to Gemini:", groqErr?.message || groqErr);
+    } catch {
+      // Fall back to Gemini
     }
   }
 
