@@ -26,6 +26,16 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.22.9',
+    date: '05.12.2026',
+    build: '3790 (051226-0430)',
+    title: 'Interaktywna korekta „Powtórz za mną” z oczekiwaniem i głosową oceną wymowy w „Słuchawkach w kieszeni”',
+    changes: [
+      'Gdy w module „Słuchawki w kieszeni” odpowiesz niepoprawnie lub nie zdążysz odpowiedzieć, lektor mówi po polsku „Powtórz za mną”, odtwarza wzorzec angielski, czeka aż powtórzysz zwrot (nie przerywając w trakcie mówienia) i na głos ocenia czy powtórzenie jest OK.',
+      'Jeśli po pierwszym powtórzeniu wymowa nadal wymaga korekty, trener automatycznie daje drugą, nieco wolniejszą próbę („Posłuchaj jeszcze raz wolniej i powtórz za mną”) i ponownie weryfikuje Twoją odpowiedź.'
+    ]
+  },
+  {
     version: '3.22.8',
     date: '05.12.2026',
     build: '3780 (051226-0400)',

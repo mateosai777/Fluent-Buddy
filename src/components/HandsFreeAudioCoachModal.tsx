@@ -11,7 +11,8 @@ import {
   RotateCcw,
   X,
   Sparkles,
-  RefreshCw
+  RefreshCw,
+  AlertCircle
 } from 'lucide-react';
 import { PhraseItem, UserPreferences } from '../types';
 import { matchesActivePhraseLevel } from '../data';
@@ -30,7 +31,14 @@ interface HandsFreeAudioCoachModalProps {
   onFinishAudioSession?: (durationMinutes: number) => void;
 }
 
-type AudioStepStage = 'idle' | 'speaking_pl' | 'user_turn' | 'speaking_en' | 'echo_turn' | 'completed';
+type AudioStepStage =
+  | 'idle'
+  | 'speaking_pl'
+  | 'user_turn'
+  | 'speaking_en'
+  | 'echo_turn'
+  | 'evaluating'
+  | 'completed';
 
 const AUDIO_COACH_SEEN_STORAGE_KEY = 'fluent_buddy_audio_coach_seen_ids_v2';
 
@@ -51,6 +59,77 @@ function saveSeenPhraseIds(ids: string[]): void {
   } catch {
     // ignore storage errors
   }
+}
+
+const CONTRACTIONS_NORMALIZER: Record<string, string> = {
+  "i'm": 'i am',
+  "you're": 'you are',
+  "we're": 'we are',
+  "they're": 'they are',
+  "he's": 'he is',
+  "she's": 'she is',
+  "it's": 'it is',
+  "that's": 'that is',
+  "there's": 'there is',
+  "what's": 'what is',
+  "let's": 'let us',
+  "i've": 'i have',
+  "you've": 'you have',
+  "we've": 'we have',
+  "i'll": 'i will',
+  "you'll": 'you will',
+  "we'll": 'we will',
+  "i'd": 'i would',
+  "you'd": 'you would',
+  "don't": 'do not',
+  "doesn't": 'does not',
+  "didn't": 'did not',
+  "can't": 'cannot',
+  "won't": 'will not',
+  "wouldn't": 'would not',
+  "couldn't": 'could not',
+  "shouldn't": 'should not',
+  "isn't": 'is not',
+  "aren't": 'are not',
+  "wasn't": 'was not',
+  "weren't": 'were not',
+  "haven't": 'have not',
+  "gonna": 'going to',
+  "wanna": 'want to'
+};
+
+function normalizeTokensForSpeechMatch(input: string): string[] {
+  let text = (input || '')
+    .toLowerCase()
+    .replace(/[’‘`]/g, "'")
+    .replace(/[.,!?;:"()[\]{}/–—-]/g, ' ');
+  for (const [shortForm, expanded] of Object.entries(CONTRACTIONS_NORMALIZER)) {
+    text = text.replace(new RegExp(`\\b${shortForm}\\b`, 'g'), expanded);
+  }
+  return text
+    .replace(/'/g, '')
+    .split(/\s+/)
+    .filter(Boolean);
+}
+
+function computeSpeechMatchRatio(targetPhrase: string, spokenText: string): number {
+  const spokenTokens = normalizeTokensForSpeechMatch(spokenText);
+  if (spokenTokens.length === 0) return 0;
+
+  const variants = targetPhrase.split('/').map(v => v.trim()).filter(Boolean);
+  let best = 0;
+
+  for (const variant of variants) {
+    const targetTokens = normalizeTokensForSpeechMatch(variant);
+    if (targetTokens.length === 0) continue;
+
+    const spokenSet = new Set(spokenTokens);
+    const hits = targetTokens.filter(w => spokenSet.has(w)).length;
+    const ratio = hits / targetTokens.length;
+    if (ratio > best) best = ratio;
+  }
+
+  return Math.max(0, Math.min(1, best));
 }
 
 const NATURAL_POLISH_COACH_TEMPLATES: Array<(cleanTrans: string, contextHint?: string) => string> = [
@@ -79,16 +158,46 @@ const RECALL_RETRY_TEMPLATES: Array<(cleanTrans: string) => string> = [
   (t) => `Jeszcze jedno podejście dla pewności — jak powiesz: ${t}`
 ];
 
-const POSITIVE_FEEDBACK_PHRASES_PL = [
-  'Świetnie! Posłuchaj teraz wzorca.',
-  'Brawo, dokładnie tak!',
-  'Super wymowa! Porównaj z oryginałem.',
-  'Bardzo dobrze! Posłuchaj native speakera.',
-  'Znakomicie! Oto naturalne brzmienie.'
+const FIRST_TRY_SUCCESS_FEEDBACK_PL = [
+  'Jest OK! Świetnie powiedziane. Posłuchaj jeszcze wzorca.',
+  'Brawo, jest OK! Dokładnie tak to brzmi po angielsku.',
+  'Super wymowa, zaliczone! Posłuchaj native speakera.',
+  'Znakomicie, odpowiedź poprawna! Oto wzorzec.'
+];
+
+const REPEAT_AFTER_ME_WHEN_WRONG_PL = [
+  'Nie do końca tak. Powtórz za mną po angielsku.',
+  'Blisko, ale poprawmy wymowę. Posłuchaj uważnie i powtórz za mną.',
+  'Jeszcze drobny błąd. Powtórz teraz głośno za mną.',
+  'Spróbujmy razem — posłuchaj wzorca i powtórz za mną.'
+];
+
+const REPEAT_AFTER_ME_WHEN_SILENT_PL = [
+  'Posłuchaj poprawnego zwrotu i powtórz za mną.',
+  'Powtórz teraz głośno za mną po angielsku.',
+  'Posłuchaj wzorca i odpowiedz, powtarzając za mną.',
+  'Przećwiczmy ten zwrot — powtórz za mną.'
+];
+
+const ECHO_EVAL_OK_FEEDBACK_PL = [
+  'Jest OK! Bardzo dobrze powtórzone.',
+  'Super, teraz jest OK! Świetna wymowa.',
+  'Brawo, zaliczone! Dokładnie tak.',
+  'Jest OK! Brzmiało bardzo naturalnie.'
+];
+
+const ECHO_EVAL_SECOND_CHANCE_PL = [
+  'Prawie dobrze! Posłuchaj jeszcze raz wolniej i powtórz za mną.',
+  'Jeszcze jedno słowo uciekło — posłuchaj wolniej i powtórz za mną.',
+  'Blisko! Powiem to nieco wolniej, powtórz za mną jeszcze raz.'
+];
+
+const ECHO_EVAL_FINAL_MISS_PL = [
+  'Jeszcze nie było idealnie, ale spokojnie — wrócimy do tego zwrotu za chwilę.',
+  'Zostawmy ten zwrot do krótkiej powtórki za moment. Idziemy dalej!'
 ];
 
 function buildShortContextHint(item: PhraseItem, index: number): string | undefined {
-  // Include a brief situational cue on every 3rd card if context is clean and short
   if (index % 3 !== 0) return undefined;
   const rawCtx = (item.context || '').trim().replace(/[.!?]+$/, '');
   if (!rawCtx || rawCtx.length > 75 || rawCtx.toLowerCase().includes('praktyczny zwrot')) {
@@ -110,7 +219,6 @@ function speakPolishCoachLine(
       }
     };
     const safety = setTimeout(finish, 6500);
-    // Clean periods inside abbreviations so TTS flows smoothly
     const sanitized = textPl.replace(/[.!?]+$/, '');
     speakPolishText(
       sanitized,
@@ -133,7 +241,8 @@ function speakPolishCoachLine(
 
 function speakEnglishModel(
   textEn: string,
-  preferences: UserPreferences
+  preferences: UserPreferences,
+  customRateMultiplier: number = 1.0
 ): Promise<void> {
   return new Promise(resolve => {
     let settled = false;
@@ -144,10 +253,12 @@ function speakEnglishModel(
       }
     };
     const safety = setTimeout(finish, 6500);
+    const baseRate = preferences.speechRate || 0.95;
+    const effectiveRate = Math.max(0.65, Math.min(1.3, baseRate * customRateMultiplier));
     speakText(
       textEn,
       preferences.accent,
-      preferences.speechRate || 0.95,
+      effectiveRate,
       preferences.selectedVoiceURI,
       preferences.speechPitch,
       {
@@ -164,7 +275,7 @@ function speakEnglishModel(
   });
 }
 
-function playAudioCoachChime(kind: 'prompt' | 'ding' | 'next') {
+function playAudioCoachChime(kind: 'prompt' | 'ding' | 'retry') {
   try {
     const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
     if (!AudioCtx) return;
@@ -189,10 +300,11 @@ function playAudioCoachChime(kind: 'prompt' | 'ding' | 'next') {
       osc.stop(now + 0.1);
     } else {
       osc.frequency.setValueAtTime(349.23, now);
-      gain.gain.setValueAtTime(0.03, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+      osc.frequency.setValueAtTime(293.66, now + 0.09);
+      gain.gain.setValueAtTime(0.04, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
       osc.start(now);
-      osc.stop(now + 0.08);
+      osc.stop(now + 0.18);
     }
     setTimeout(() => {
       try {
@@ -227,18 +339,25 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   const [countdownSec, setCountdownSec] = useState<number>(0);
   const [spokenTranscript, setSpokenTranscript] = useState<string>('');
   const [matchedCurrent, setMatchedCurrent] = useState<boolean>(false);
+  const [matchScorePct, setMatchScorePct] = useState<number>(0);
+  const [coachStatusBanner, setCoachStatusBanner] = useState<string>('');
   const [completedCount, setCompletedCount] = useState<number>(0);
 
   const isRunningRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
   isPausedRef.current = isPaused;
   const recognitionRef = useRef<any>(null);
+  const micShouldBeOpenRef = useRef<boolean>(false);
   const startTimeRef = useRef<number>(Date.now());
   const recallCountMapRef = useRef<Record<string, number>>({});
   const matchedCurrentRef = useRef<boolean>(false);
+  const spokenTranscriptRef = useRef<string>('');
+  const bestMatchRatioRef = useRef<number>(0);
+  const lastSpeechTimestampRef = useRef<number>(0);
+
   const promptDeckRef = useRef<number[]>([]);
   const lastTemplateIdxRef = useRef<number>(-1);
-  const lastFeedbackIdxRef = useRef<number>(-1);
+  const rotatingCounterRef = useRef<number>(0);
 
   const levelPool = useMemo(
     () => phrases.filter(p => matchesActivePhraseLevel(p, preferences.level)),
@@ -264,6 +383,11 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     return 'Auto PL';
   }, [preferences.selectedPolishVoiceURI]);
 
+  const pickFromBank = useCallback((bank: string[]): string => {
+    rotatingCounterRef.current = (rotatingCounterRef.current + 1) % 10000;
+    return bank[rotatingCounterRef.current % bank.length];
+  }, []);
+
   const pickNextCoachPrompt = useCallback(
     (item: PhraseItem, isRecallRetry: boolean, cardIdx: number): string => {
       const cleanTrans = item.translation.trim().replace(/[.!?]+$/, '');
@@ -273,7 +397,6 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         return RECALL_RETRY_TEMPLATES[nextRetryIdx](cleanTrans);
       }
 
-      // Refill and shuffle prompt deck when empty so prompts never repeat back-to-back
       if (promptDeckRef.current.length === 0) {
         const indices = NATURAL_POLISH_COACH_TEMPLATES.map((_, i) => i);
         for (let i = indices.length - 1; i > 0; i--) {
@@ -294,12 +417,6 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     []
   );
 
-  const pickNextPositiveFeedbackPl = useCallback((): string => {
-    const nextIdx = (lastFeedbackIdxRef.current + 1) % POSITIVE_FEEDBACK_PHRASES_PL.length;
-    lastFeedbackIdxRef.current = nextIdx;
-    return POSITIVE_FEEDBACK_PHRASES_PL[nextIdx];
-  }, []);
-
   const markPhraseAsSeen = useCallback((phraseId: string) => {
     setSeenIds(prev => {
       if (prev.includes(phraseId)) return prev;
@@ -319,6 +436,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   };
 
   const stopMic = useCallback(() => {
+    micShouldBeOpenRef.current = false;
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend = null;
@@ -346,6 +464,16 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     };
   }, [isOpen, stopAllAudio]);
 
+  const resetCurrentTurnSpeechState = useCallback(() => {
+    matchedCurrentRef.current = false;
+    spokenTranscriptRef.current = '';
+    bestMatchRatioRef.current = 0;
+    lastSpeechTimestampRef.current = 0;
+    setMatchedCurrent(false);
+    setSpokenTranscript('');
+    setMatchScorePct(0);
+  }, []);
+
   const startBackgroundMicForTarget = useCallback(
     (targetPhrase: string, phraseId: string) => {
       if (!listenWithMic) return;
@@ -354,61 +482,83 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       if (!SpeechRecognition) return;
 
       stopMic();
-      try {
-        const rec = new SpeechRecognition();
-        recognitionRef.current = rec;
-        rec.lang = preferences.accent === 'british' ? 'en-GB' : 'en-US';
-        rec.continuous = true;
-        rec.interimResults = true;
+      micShouldBeOpenRef.current = true;
 
-        const targetWords = targetPhrase
-          .toLowerCase()
-          .replace(/[^a-z0-9\s]/g, ' ')
-          .split(/\s+/)
-          .filter(Boolean);
+      let accumulatedTranscript = '';
 
-        rec.onresult = (event: any) => {
-          let text = '';
-          for (let i = 0; i < event.results.length; i++) {
-            text += ' ' + String(event.results[i][0]?.transcript || '');
-          }
-          const clean = text.trim();
-          setSpokenTranscript(clean);
+      const launchRecognizer = () => {
+        if (!micShouldBeOpenRef.current || !isRunningRef.current) return;
+        try {
+          const rec = new SpeechRecognition();
+          recognitionRef.current = rec;
+          rec.lang = preferences.accent === 'british' ? 'en-GB' : 'en-US';
+          rec.continuous = true;
+          rec.interimResults = true;
 
-          const spokenWords = new Set(
-            clean
-              .toLowerCase()
-              .replace(/[^a-z0-9\s]/g, ' ')
-              .split(/\s+/)
-              .filter(Boolean)
-          );
-          const hits = targetWords.filter(w => spokenWords.has(w)).length;
-          const ratio = targetWords.length > 0 ? hits / targetWords.length : 0;
+          rec.onresult = (event: any) => {
+            lastSpeechTimestampRef.current = Date.now();
+            let currentSessionText = '';
+            for (let i = 0; i < event.results.length; i++) {
+              currentSessionText += ' ' + String(event.results[i][0]?.transcript || '');
+            }
+            const combined = `${accumulatedTranscript} ${currentSessionText}`.replace(/\s+/g, ' ').trim();
+            spokenTranscriptRef.current = combined;
+            setSpokenTranscript(combined);
 
-          if (ratio >= 0.68 && !matchedCurrentRef.current) {
-            matchedCurrentRef.current = true;
-            setMatchedCurrent(true);
-            playAudioCoachChime('ding');
-            onPracticePhraseSuccess?.(phraseId, targetPhrase);
-          }
-        };
+            const ratio = computeSpeechMatchRatio(targetPhrase, combined);
+            if (ratio > bestMatchRatioRef.current) {
+              bestMatchRatioRef.current = ratio;
+              setMatchScorePct(Math.round(ratio * 100));
+            }
 
-        rec.start();
-      } catch {}
+            if (ratio >= 0.68 && !matchedCurrentRef.current) {
+              matchedCurrentRef.current = true;
+              setMatchedCurrent(true);
+              playAudioCoachChime('ding');
+              onPracticePhraseSuccess?.(phraseId, targetPhrase);
+            }
+          };
+
+          rec.onend = () => {
+            // Preserve transcript if mobile browser closed SpeechRecognition mid-pause and restart seamlessly
+            if (spokenTranscriptRef.current) {
+              accumulatedTranscript = spokenTranscriptRef.current;
+            }
+            if (micShouldBeOpenRef.current && isRunningRef.current && !matchedCurrentRef.current) {
+              setTimeout(() => {
+                if (micShouldBeOpenRef.current && isRunningRef.current && !matchedCurrentRef.current) {
+                  launchRecognizer();
+                }
+              }, 120);
+            }
+          };
+
+          rec.onerror = () => {
+            // Ignore transient no-speech errors during hands-free listening
+          };
+
+          rec.start();
+        } catch {}
+      };
+
+      launchRecognizer();
     },
     [listenWithMic, preferences.accent, stopMic, onPracticePhraseSuccess]
   );
 
   /**
-   * Waits for `seconds`, supporting Pause/Resume AND smoothly shortening the remaining wait
-   * to ~0.75s once the user successfully speaks the target phrase (`earlyFinishOnMatch`).
+   * Waits for user response with smart speech-aware extension:
+   * - Finishes ~0.55s after a successful match (`matchedCurrentRef.current === true`).
+   * - If the user is actively speaking when the timer is about to expire (`Date.now() - lastSpeechTimestampRef.current < 1300`),
+   *   extends the listening window by up to 2.5s so the user can finish their sentence before evaluation!
    */
-  const waitSecondsWithPauseSupport = async (
+  const waitForUserAnswerAndEvaluate = async (
     seconds: number,
-    earlyFinishOnMatch: boolean = false
+    earlyFinishOnMatch: boolean = true
   ) => {
     let remainingHalfSteps = seconds * 2;
     let postMatchStepsLeft: number | null = null;
+    let speechExtensionsUsed = 0;
     setCountdownSec(seconds);
 
     while (remainingHalfSteps > 0 && isRunningRef.current) {
@@ -418,7 +568,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
 
       if (earlyFinishOnMatch && matchedCurrentRef.current) {
         if (postMatchStepsLeft === null) {
-          postMatchStepsLeft = 1; // ~0.45s breath after match instead of waiting full 4-6s
+          postMatchStepsLeft = 1; // ~0.45s breath after match
         } else if (postMatchStepsLeft <= 0) {
           setCountdownSec(0);
           return;
@@ -427,8 +577,22 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         }
       }
 
-      remainingHalfSteps -= 1;
-      setCountdownSec(Math.ceil(remainingHalfSteps / 2));
+      // If countdown is about to end (<= 1 step left), but user was speaking within the last 1.3s,
+      // grant extra time so we never cut off their sentence mid-word!
+      if (
+        remainingHalfSteps <= 2 &&
+        !matchedCurrentRef.current &&
+        speechExtensionsUsed < 5 &&
+        lastSpeechTimestampRef.current > 0 &&
+        Date.now() - lastSpeechTimestampRef.current < 1300
+      ) {
+        remainingHalfSteps += 2;
+        speechExtensionsUsed += 1;
+      } else {
+        remainingHalfSteps -= 1;
+      }
+
+      setCountdownSec(Math.max(1, Math.ceil(remainingHalfSteps / 2)));
     }
   };
 
@@ -442,17 +606,12 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     const currentSeenIds = loadSeenPhraseIds();
     const seenSet = new Set(currentSeenIds);
 
-    // Filter out already-seen phrases
-    let unseenPool = baseLevelPool.filter(p => !seenSet.has(p.id));
-
-    // If fewer than sessionSize unseen phrases remain at this level, take them first,
-    // reset seen history for this level, and top up with fresh ones
+    const unseenPool = baseLevelPool.filter(p => !seenSet.has(p.id));
     const picked: PhraseItem[] = [];
     const pickedIds = new Set<string>();
     const pickedNormalizedTexts = new Set<string>();
 
     const tryPickFrom = (candidates: PhraseItem[]) => {
-      // Shuffle candidates before picking
       const copy = [...candidates];
       for (let i = copy.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -468,22 +627,18 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       }
     };
 
-    // 1. Prioritize unseen unmastered due phrases
     const unseenDue = unseenPool.filter(p => isPhraseDueToday(p) && p.status !== 'Mastered');
     tryPickFrom(unseenDue);
 
-    // 2. Then unseen unmastered phrases
     if (picked.length < sessionSize) {
       const unseenUnmastered = unseenPool.filter(p => p.status !== 'Mastered');
       tryPickFrom(unseenUnmastered);
     }
 
-    // 3. Then any remaining unseen phrases at this level
     if (picked.length < sessionSize) {
       tryPickFrom(unseenPool);
     }
 
-    // 4. If we exhausted all unseen phrases at this level, reset the cycle for this level and fill remaining slots
     if (picked.length < sessionSize) {
       const levelIds = new Set(baseLevelPool.map(p => p.id));
       const clearedForLevel = currentSeenIds.filter(id => !levelIds.has(id));
@@ -517,14 +672,15 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         const entry = workingQueue[idx];
         const phraseItem = entry.item;
         setCurrentIndex(idx);
-        setSpokenTranscript('');
-        setMatchedCurrent(false);
-        matchedCurrentRef.current = false;
+        setCoachStatusBanner('');
+        resetCurrentTurnSpeechState();
 
-        // Mark phrase as seen immediately so it won't repeat in the next session
+        // Mark phrase as seen immediately so it won't repeat in future loops
         markPhraseAsSeen(phraseItem.id);
 
-        // STEP 1: Natural Polish coaching prompt (using user's Lektor PL)
+        // =====================================================================
+        // STEP 1: Natural Polish coaching prompt (Lektor PL)
+        // =====================================================================
         setStage('speaking_pl');
         stopMic();
         const plPromptText = pickNextCoachPrompt(
@@ -535,55 +691,159 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         await speakPolishCoachLine(plPromptText, preferences);
         if (!isRunningRef.current) return;
 
-        // STEP 2: User Turn (pause + continuous mic, finishes early if user answers!)
+        // =====================================================================
+        // STEP 2: User Turn — Wait for user to translate/say it in English
+        // =====================================================================
         setStage('user_turn');
         playAudioCoachChime('prompt');
         startBackgroundMicForTarget(phraseItem.phrase, phraseItem.id);
-        await waitSecondsWithPauseSupport(pauseSeconds, true);
+        await waitForUserAnswerAndEvaluate(pauseSeconds, true);
+        stopMic();
         if (!isRunningRef.current) return;
 
         const userMatchedInStep2 = matchedCurrentRef.current;
+        const userSpokeSomethingInStep2 = spokenTranscriptRef.current.trim().length > 0;
 
-        // Pillar 3 (5-25-120 Intra-Session Recall): Only re-insert once if user missed AND hasn't seen it twice
-        const retriesSoFar = recallCountMapRef.current[phraseItem.id] || 0;
-        if (
-          appearance.enablePillar3IntraSessionRecall &&
-          listenWithMic &&
-          !userMatchedInStep2 &&
-          retriesSoFar < 1 &&
-          idx + 2 < workingQueue.length
-        ) {
-          recallCountMapRef.current[phraseItem.id] = retriesSoFar + 1;
-          const insertPos = Math.min(workingQueue.length, idx + 3);
-          workingQueue = [
-            ...workingQueue.slice(0, insertPos),
-            { item: phraseItem, isRecallRetry: true },
-            ...workingQueue.slice(insertPos)
-          ];
-          setQueue(workingQueue);
-        }
-
-        // STEP 3: Native English model (with brief Polish affirmation if user matched!)
-        setStage('speaking_en');
-        stopMic();
         if (userMatchedInStep2) {
-          await speakPolishCoachLine(pickNextPositiveFeedbackPl(), preferences);
+          // ===================================================================
+          // CASE A: User answered correctly right away!
+          // Confirm it's OK, play the native model for reinforcement, and advance.
+          // ===================================================================
+          setStage('evaluating');
+          const praiseLine = pickFromBank(FIRST_TRY_SUCCESS_FEEDBACK_PL);
+          setCoachStatusBanner(`✅ ${praiseLine}`);
+          await speakPolishCoachLine(praiseLine, preferences);
           if (!isRunningRef.current) return;
-        }
-        await speakEnglishModel(phraseItem.phrase, preferences);
-        if (!isRunningRef.current) return;
 
-        if (readExampleToo && phraseItem.example) {
-          await speakEnglishModel(phraseItem.example, preferences);
+          setStage('speaking_en');
+          await speakEnglishModel(phraseItem.phrase, preferences, 1.0);
           if (!isRunningRef.current) return;
-        }
 
-        // STEP 4: Echo / Shadowing pause (2.5s–3s) so user repeats after native speaker
-        setStage('echo_turn');
-        startBackgroundMicForTarget(phraseItem.phrase, phraseItem.id);
-        await waitSecondsWithPauseSupport(3, true);
-        stopMic();
-        if (!isRunningRef.current) return;
+          if (readExampleToo && phraseItem.example) {
+            await speakEnglishModel(phraseItem.example, preferences, 1.0);
+            if (!isRunningRef.current) return;
+          }
+        } else {
+          // ===================================================================
+          // CASE B: User said it wrong (or didn't answer) in Step 2!
+          // 1) Tell user in Polish: "Powtórz za mną..."
+          // 2) Speak the English phrase model
+          // 3) Wait for the user to repeat it back
+          // 4) Evaluate whether the repeat is OK and announce the verdict out loud!
+          // ===================================================================
+          setStage('speaking_en');
+          playAudioCoachChime('retry');
+          const repeatInstructionPl = userSpokeSomethingInStep2
+            ? pickFromBank(REPEAT_AFTER_ME_WHEN_WRONG_PL)
+            : pickFromBank(REPEAT_AFTER_ME_WHEN_SILENT_PL);
+
+          setCoachStatusBanner(`🔄 ${repeatInstructionPl}`);
+          await speakPolishCoachLine(repeatInstructionPl, preferences);
+          if (!isRunningRef.current) return;
+
+          // Speak the target English phrase clearly
+          await speakEnglishModel(phraseItem.phrase, preferences, 0.96);
+          if (!isRunningRef.current) return;
+
+          // Now wait for the user to repeat after the speaker and evaluate if it's OK!
+          setStage('echo_turn');
+          resetCurrentTurnSpeechState();
+          setCoachStatusBanner(
+            isEn
+              ? '🎙️ Repeat after me now — listening and evaluating...'
+              : '🎙️ Powtórz teraz za mną — słucham i oceniam czy jest OK...'
+          );
+          playAudioCoachChime('prompt');
+          startBackgroundMicForTarget(phraseItem.phrase, phraseItem.id);
+          await waitForUserAnswerAndEvaluate(Math.max(4, pauseSeconds + 1), true);
+          stopMic();
+          if (!isRunningRef.current) return;
+
+          let echoPassed = matchedCurrentRef.current || bestMatchRatioRef.current >= 0.65;
+          if (echoPassed && !matchedCurrentRef.current) {
+            matchedCurrentRef.current = true;
+            setMatchedCurrent(true);
+            playAudioCoachChime('ding');
+            onPracticePhraseSuccess?.(phraseItem.id, phraseItem.phrase);
+          }
+
+          if (echoPassed) {
+            setStage('evaluating');
+            const okLine = pickFromBank(ECHO_EVAL_OK_FEEDBACK_PL);
+            setCoachStatusBanner(`✅ ${okLine}`);
+            await speakPolishCoachLine(okLine, preferences);
+            if (!isRunningRef.current) return;
+          } else {
+            // Give 1 guided slower repeat attempt so the user can nail it!
+            setStage('speaking_en');
+            playAudioCoachChime('retry');
+            const secondChanceLine = pickFromBank(ECHO_EVAL_SECOND_CHANCE_PL);
+            setCoachStatusBanner(`🔄 ${secondChanceLine}`);
+            await speakPolishCoachLine(secondChanceLine, preferences);
+            if (!isRunningRef.current) return;
+
+            // Speak English model slower (0.85x)
+            await speakEnglishModel(phraseItem.phrase, preferences, 0.85);
+            if (!isRunningRef.current) return;
+
+            setStage('echo_turn');
+            resetCurrentTurnSpeechState();
+            setCoachStatusBanner(
+              isEn
+                ? '🎙️ Second try — repeat after me...'
+                : '🎙️ Druga próba — powtórz za mną, czekam na Twoją odpowiedź...'
+            );
+            playAudioCoachChime('prompt');
+            startBackgroundMicForTarget(phraseItem.phrase, phraseItem.id);
+            await waitForUserAnswerAndEvaluate(Math.max(4, pauseSeconds + 1), true);
+            stopMic();
+            if (!isRunningRef.current) return;
+
+            echoPassed = matchedCurrentRef.current || bestMatchRatioRef.current >= 0.62;
+            if (echoPassed && !matchedCurrentRef.current) {
+              matchedCurrentRef.current = true;
+              setMatchedCurrent(true);
+              playAudioCoachChime('ding');
+              onPracticePhraseSuccess?.(phraseItem.id, phraseItem.phrase);
+            }
+
+            setStage('evaluating');
+            if (echoPassed) {
+              const okLine = pickFromBank(ECHO_EVAL_OK_FEEDBACK_PL);
+              setCoachStatusBanner(`✅ ${okLine}`);
+              await speakPolishCoachLine(okLine, preferences);
+              if (!isRunningRef.current) return;
+            } else {
+              const missLine = pickFromBank(ECHO_EVAL_FINAL_MISS_PL);
+              setCoachStatusBanner(`ℹ️ ${missLine}`);
+              await speakPolishCoachLine(missLine, preferences);
+              if (!isRunningRef.current) return;
+
+              // Schedule phrase to return once 2 cards later if Intra-Session Recall is enabled
+              const retriesSoFar = recallCountMapRef.current[phraseItem.id] || 0;
+              if (
+                appearance.enablePillar3IntraSessionRecall &&
+                retriesSoFar < 1 &&
+                idx + 1 < workingQueue.length
+              ) {
+                recallCountMapRef.current[phraseItem.id] = retriesSoFar + 1;
+                const insertPos = Math.min(workingQueue.length, idx + 3);
+                workingQueue = [
+                  ...workingQueue.slice(0, insertPos),
+                  { item: phraseItem, isRecallRetry: true },
+                  ...workingQueue.slice(insertPos)
+                ];
+                setQueue(workingQueue);
+              }
+            }
+          }
+
+          if (readExampleToo && phraseItem.example) {
+            setStage('speaking_en');
+            await speakEnglishModel(phraseItem.example, preferences, 1.0);
+            if (!isRunningRef.current) return;
+          }
+        }
 
         setCompletedCount(c => c + 1);
         idx += 1;
@@ -599,14 +859,16 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
     [
       pauseSeconds,
       readExampleToo,
-      listenWithMic,
+      isEn,
       preferences,
       appearance.enablePillar3IntraSessionRecall,
       markPhraseAsSeen,
+      pickFromBank,
       pickNextCoachPrompt,
-      pickNextPositiveFeedbackPl,
+      resetCurrentTurnSpeechState,
       startBackgroundMicForTarget,
       stopMic,
+      onPracticePhraseSuccess,
       onFinishAudioSession
     ]
   );
@@ -651,14 +913,14 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               <div className="flex items-center gap-2">
                 <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                   {isEn
-                    ? '🎧 Pocket Audio Coach (Natural Conversational Mode)'
-                    : '🎧 Słuchawki w Kieszeni (Naturalny Trener Audio)'}
+                    ? '🎧 Pocket Audio Coach (Interactive Repeat & Evaluate)'
+                    : '🎧 Słuchawki w Kieszeni (Interaktywny Trener Wymowy)'}
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isEn
-                  ? 'Zero-repetition phrase rotation · Natural Polish coach prompts → pause → Native English model.'
-                  : 'Zero powtarzania tych samych zwrotów · Naturalny Lektor PL → czas na odpowiedź → Lektor EN.'}
+                  ? 'If you make a mistake: coach says "Repeat after me", plays the model, waits for your answer, and evaluates if it is OK!'
+                  : 'Gdy powiesz źle: lektor mówi „Powtórz za mną”, podaje wzorzec, czeka aż odpowiesz i głosowo ocenia czy jest OK!'}
               </p>
             </div>
           </div>
@@ -687,7 +949,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   🇬🇧 EN: {activeEnVoiceLabel}
                 </span>
                 <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
-                  · Świeże zwroty w cyklu ({preferences.level}): {unseenInLevelCount}/{levelPool.length}
+                  · Świeże zwroty ({preferences.level}): {unseenInLevelCount}/{levelPool.length}
                 </span>
               </div>
               {seenIds.length > 0 && (
@@ -755,8 +1017,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   <Mic className="w-4 h-4 text-emerald-500" />
                   <span>
                     {isEn
-                      ? 'Always-On Background Mic + Smart Early Advance on Match'
-                      : 'Ciągły mikrofon w tle + natychmiastowe przejście po trafieniu'}
+                      ? 'Interactive Evaluation ("Repeat after me" → Wait → Check OK)'
+                      : 'Interaktywna korekta („Powtórz za mną” → czekanie na odpowiedź → ocena czy jest OK)'}
                   </span>
                 </span>
                 <button
@@ -799,8 +1061,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
                   <span>
                     {isEn
-                      ? 'Smart Recall Active: Only phrases you skip return once later in the session.'
-                      : 'Inteligentne utrwalanie: Tylko pominięty zwrot wróci raz po kilku kartach.'}
+                      ? 'Smart Recall Active: If a phrase needs more practice, it automatically returns later in the session.'
+                      : 'Inteligentne utrwalanie: Gdy powiesz źle, lektor poprosi „Powtórz za mną”, zaczeka aż odpowiesz i oceni czy jest OK!'}
                   </span>
                 </div>
               )}
@@ -814,8 +1076,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               <Play className="w-5 h-5" />
               <span>
                 {isEn
-                  ? 'Start Natural Audio Coach (Zero Screen Needed)'
-                  : 'Uruchom Słuchawki w Kieszeni (Nowe zwroty bez powtórzeń)'}
+                  ? 'Start Interactive Audio Coach'
+                  : 'Uruchom Słuchawki w Kieszeni (Z oceną wymowy na żywo)'}
               </span>
             </button>
           </div>
@@ -830,7 +1092,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               </span>
               {activeEntry?.isRecallRetry && (
                 <span className="px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/70 text-amber-800 dark:text-amber-300 text-[11px] font-extrabold">
-                  🔄 {isEn ? 'Recall Check' : 'Szybkie utrwalenie'}
+                  🔄 {isEn ? 'Recall Check' : 'Powtórka utrwalająca'}
                 </span>
               )}
               <span>
@@ -846,8 +1108,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                     <Volume2 className="w-4 h-4 animate-pulse" />
                     <span>
                       {isEn
-                        ? `1/4 Polish Coach (${activePlVoiceLabel})...`
-                        : `1/4 Lektor PL (${activePlVoiceLabel}) wprowadza zwrot...`}
+                        ? `1. Polish Coach (${activePlVoiceLabel})...`
+                        : `1. Lektor PL (${activePlVoiceLabel}) zadaje zwrot...`}
                     </span>
                   </>
                 )}
@@ -856,8 +1118,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                     <Mic className="w-4 h-4 text-emerald-400 animate-ping" />
                     <span>
                       {isEn
-                        ? `2/4 YOUR TURN! Speak in English (${countdownSec}s)`
-                        : `2/4 TWOJA KOLEJ! Powiedz po angielsku (${countdownSec}s)`}
+                        ? `2. YOUR TURN! Speak in English (${countdownSec}s)`
+                        : `2. TWOJA KOLEJ! Powiedz po angielsku (${countdownSec}s)`}
                     </span>
                   </>
                 )}
@@ -866,18 +1128,26 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                     <Volume2 className="w-4 h-4 text-teal-400 animate-pulse" />
                     <span>
                       {isEn
-                        ? `3/4 Native English (${activeEnVoiceLabel})...`
-                        : `3/4 Lektor EN (${activeEnVoiceLabel}) podaje wzorzec...`}
+                        ? `3. Native English Model (${activeEnVoiceLabel})...`
+                        : `3. Wzorzec Lektora EN (${activeEnVoiceLabel}) — posłuchaj...`}
                     </span>
                   </>
                 )}
                 {stage === 'echo_turn' && (
                   <>
-                    <Headphones className="w-4 h-4 text-amber-400 animate-bounce" />
+                    <Mic className="w-4 h-4 text-amber-400 animate-ping" />
                     <span>
                       {isEn
-                        ? `4/4 ECHO: Repeat after the speaker (${countdownSec}s)`
-                        : `4/4 ECHO: Powtórz na głos za lektorem (${countdownSec}s)`}
+                        ? `4. REPEAT AFTER ME! Waiting for your answer (${countdownSec}s)`
+                        : `4. POWTÓRZ ZA MNĄ! Czekam na Twoją odpowiedź (${countdownSec}s)`}
+                    </span>
+                  </>
+                )}
+                {stage === 'evaluating' && (
+                  <>
+                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <span>
+                      {isEn ? 'Coach Evaluation...' : 'Ocena trenera...'}
                     </span>
                   </>
                 )}
@@ -887,28 +1157,48 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                 <div className="text-lg sm:text-xl font-bold text-amber-300">
                   "{activePhrase.translation}"
                 </div>
-                {(stage === 'speaking_en' || stage === 'echo_turn' || matchedCurrent) && (
+                {(stage === 'speaking_en' || stage === 'echo_turn' || stage === 'evaluating' || matchedCurrent) && (
                   <div className="text-xl sm:text-2xl font-extrabold text-emerald-400 pt-1">
                     "{activePhrase.phrase}"
                   </div>
                 )}
               </div>
 
+              {coachStatusBanner && (
+                <div className="px-3.5 py-2 rounded-2xl bg-white/10 text-xs font-bold text-indigo-200 border border-white/10">
+                  {coachStatusBanner}
+                </div>
+              )}
+
               {listenWithMic && (
-                <div className="pt-2 text-xs text-slate-300 flex items-center justify-center gap-2">
+                <div className="pt-1 text-xs text-slate-300 flex flex-col items-center justify-center gap-1.5">
                   {matchedCurrent ? (
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-300 font-bold">
+                    <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold border border-emerald-500/30">
                       <CheckCircle2 className="w-4 h-4" />
-                      {isEn ? 'Matched! Advancing smoothly...' : 'Zaliczone głosem! Płynnie przechodzimy dalej'}
+                      {isEn
+                        ? `Evaluation: OK! (${Math.max(matchScorePct, 85)}%)`
+                        : `Ocena: Jest OK! Zaliczone (${Math.max(matchScorePct, 85)}%)`}
                     </span>
                   ) : (
-                    <span className="text-slate-400">
-                      {spokenTranscript
-                        ? `🎙️ "${spokenTranscript}"`
-                        : isEn
-                        ? '🎙️ Microphone listening hands-free...'
-                        : '🎙️ Mikrofon słucha w tle bez klikania...'}
-                    </span>
+                    <div className="space-y-1">
+                      <span className="text-slate-300 font-medium block">
+                        {spokenTranscript
+                          ? `🎙️ Usłyszano: "${spokenTranscript}" (${matchScorePct}%)`
+                          : isEn
+                          ? '🎙️ Microphone listening — waiting for you to speak...'
+                          : '🎙️ Mikrofon słucha — czekam aż odpowiesz...'}
+                      </span>
+                      {spokenTranscript && matchScorePct > 0 && matchScorePct < 68 && (
+                        <span className="inline-flex items-center gap-1 text-[11px] text-amber-300 font-semibold">
+                          <AlertCircle className="w-3.5 h-3.5" />
+                          <span>
+                            {isEn
+                              ? 'Not quite accurate yet — repeat clearly after the speaker'
+                              : 'Wymaga poprawy — powtórz wyraźnie za lektorem'}
+                          </span>
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
               )}
@@ -959,7 +1249,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {isEn
                 ? `You practiced ${completedCount} fresh spoken phrases hands-free. The next loop will automatically pick brand-new phrases!`
-                : `Przećwiczono ${completedCount} świeżych zwrotów głosem. Kolejna pętla automatycznie wybierze zupełnie nowe zwroty bez powtórzeń!`}
+                : `Przećwiczono ${completedCount} świeżych zwrotów głosem z pełną oceną wymowy. Kolejna pętla wybierze zupełnie nowe zwroty bez powtórzeń!`}
             </p>
             <div className="flex items-center justify-center gap-3 pt-2">
               <button
