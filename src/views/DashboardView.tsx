@@ -199,37 +199,39 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       )}
 
-      {/* Dedicated Car / Driver Hands-Free Mode Banner */}
-      <button
-        type="button"
-        onClick={() => onNavigate('car')}
-        className="w-full p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-amber-500/40 text-white text-left shadow-lg hover:border-amber-400 active:scale-[0.99] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
-      >
-        <div className="flex items-start sm:items-center gap-3.5">
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-300 flex items-center justify-center shrink-0">
-            <Car className="w-6 h-6" />
+      {/* Dedicated Car / Driver Hands-Free Mode Banner (can be hidden in Settings) */}
+      {appearance.showCarModeCard !== false && (
+        <button
+          type="button"
+          onClick={() => onNavigate('car')}
+          className="w-full p-4 sm:p-5 rounded-2xl bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 border border-amber-500/40 text-white text-left shadow-lg hover:border-amber-400 active:scale-[0.99] transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+        >
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400/50 text-amber-300 flex items-center justify-center shrink-0">
+              <Car className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
+                <span>{lang === 'en' ? 'NEW · 100% HANDS-FREE IN CAR' : 'NOWOŚĆ · 100% HANDS-FREE ZA KIEROWNICĄ'}</span>
+              </div>
+              <div className="text-base sm:text-lg font-black">
+                {lang === 'en'
+                  ? '🚗 Car Driver Mode (Polish Prompt → English Answer → 3x 0.8x Correction)'
+                  : '🚗 Tryb Samochodowy „Kierowca” (PL → Twoja odpowiedź EN → Korekta 3x 0.8x)'}
+              </div>
+              <div className="text-xs text-slate-300 leading-snug">
+                {lang === 'en'
+                  ? 'Night HUD cockpit, Wake Lock, voice commands ("Skip", "Repeat", "Hint"), Bluetooth delay compensation & spoken summary.'
+                  : 'Nocny kokpit HUD, blokada wygaszania ekranu, komendy głosowe („Dalej”, „Powtórz”, „Podpowiedź”), filtr Bluetooth i głosowe podsumowanie trasy.'}
+              </div>
+            </div>
           </div>
-          <div className="space-y-1">
-            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-amber-300">
-              <span>{lang === 'en' ? 'NEW · 100% HANDS-FREE IN CAR' : 'NOWOŚĆ · 100% HANDS-FREE ZA KIEROWNICĄ'}</span>
-            </div>
-            <div className="text-base sm:text-lg font-black">
-              {lang === 'en'
-                ? '🚗 Car Driver Mode (Polish Prompt → English Answer → 3x 0.8x Correction)'
-                : '🚗 Tryb Samochodowy „Kierowca” (PL → Twoja odpowiedź EN → Korekta 3x 0.8x)'}
-            </div>
-            <div className="text-xs text-slate-300 leading-snug">
-              {lang === 'en'
-                ? 'Night HUD cockpit, Wake Lock, voice commands ("Skip", "Repeat", "Hint"), Bluetooth delay compensation & spoken summary.'
-                : 'Nocny kokpit HUD, blokada wygaszania ekranu, komendy głosowe („Dalej”, „Powtórz”, „Podpowiedź”), filtr Bluetooth i głosowe podsumowanie trasy.'}
-            </div>
+          <div className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs sm:text-sm shrink-0">
+            <span>{lang === 'en' ? 'Open Cockpit' : 'Otwórz Kokpit'}</span>
+            <ArrowRight className="w-4 h-4" />
           </div>
-        </div>
-        <div className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-black text-xs sm:text-sm shrink-0">
-          <span>{lang === 'en' ? 'Open Cockpit' : 'Otwórz Kokpit'}</span>
-          <ArrowRight className="w-4 h-4" />
-        </div>
-      </button>
+        </button>
+      )}
 
       {/* Optimal 5–10 Daily Phrases Queue + Quick Limit Selector */}
       {appearance.showSrsBanner && (

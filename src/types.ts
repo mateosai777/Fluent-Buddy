@@ -88,6 +88,7 @@ export interface AppearanceConfig {
   customUserBubbleColor: string;
 
   // 6. Module & Section Visibility Toggles
+  showCarModeCard: boolean;
   showExamSimulator: boolean;
   showDailyPhraseCard: boolean;
   showDashboardStats: boolean;

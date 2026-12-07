@@ -105,6 +105,14 @@ export const AppearanceSettingsCard: React.FC<AppearanceSettingsCardProps> = ({
     badge: string;
   }> = [
     {
+      key: 'showCarModeCard',
+      titlePl: 'Karta „🚗 Tryb Samochodowy (Kierowca)” na ekranie Start',
+      titleEn: 'Car Driver Mode Banner on Home Screen',
+      descPl: 'Kafelek szybkiego uruchomienia kokpitu Hands-Free dla kierowcy na ekranie głównym',
+      descEn: 'Quick-launch banner for the Hands-Free Car Cockpit on the main Dashboard',
+      badge: 'Kierowca'
+    },
+    {
       key: 'showExamSimulator',
       titlePl: 'Symulator Egzaminu Ustnego (IELTS / FCE / Rekrutacja)',
       titleEn: 'Timed Speaking Exam & Job Interview Simulator',
@@ -1207,6 +1215,7 @@ export const AppearanceSettingsCard: React.FC<AppearanceSettingsCardProps> = ({
                 type="button"
                 onClick={() =>
                   updateAppearance({
+                    showCarModeCard: true,
                     showExamSimulator: true,
                     showDailyPhraseCard: true,
                     showDashboardStats: true,

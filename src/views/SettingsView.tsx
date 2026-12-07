@@ -675,6 +675,337 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
+      {/* Bottom Navigation Bar & "Kierowca" Visibility Configurator Card */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                {lang === 'en'
+                  ? 'Bottom Navigation Bar & "Driver" Mode Visibility'
+                  : 'Dolny Pasek Nawigacji i Widoczność Modułu „Kierowca”'}
+              </h3>
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                {lang === 'en' ? 'Customize Bar' : 'Co ma być widoczne na pasku'}
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              {lang === 'en'
+                ? 'Hide or show the "Driver" module with 1 click, and freely choose which tabs are displayed on your bottom navigation bar.'
+                : 'Ukryj lub włącz moduł „Kierowca” jednym kliknięciem oraz zdecyduj, które dokładnie zakładki mają być widoczne na dolnym pasku nawigacji.'}
+            </p>
+          </div>
+          {renderCollapseBtn('navbar')}
+        </div>
+
+        {!collapsedSections.navbar && (() => {
+          const currentAppearance = preferences.appearance || {};
+          const resolvedTabs = Array.isArray(currentAppearance.visibleNavTabs) && currentAppearance.visibleNavTabs.length > 0
+            ? currentAppearance.visibleNavTabs
+            : (['dashboard', 'buddy', 'car', 'scenarios', 'phrasebook', 'analytics', 'settings'] as const);
+          const isCarInBar = resolvedTabs.includes('car');
+          const isCarOnDashboard = currentAppearance.showCarModeCard !== false;
+          const isCarVisibleAnywhere = isCarInBar || isCarOnDashboard;
+
+          const updateAppearancePatch = (patch: Record<string, any>) => {
+            onUpdatePreferences({
+              appearance: {
+                ...currentAppearance,
+                carTabMigrated: true,
+                ...patch
+              }
+            });
+          };
+
+          const handleToggleCarEverywhere = () => {
+            if (isCarVisibleAnywhere) {
+              const nextTabs = resolvedTabs.filter(t => t !== 'car');
+              updateAppearancePatch({
+                visibleNavTabs: nextTabs.length > 0 ? nextTabs : ['dashboard'],
+                showCarModeCard: false
+              });
+            } else {
+              const nextTabs = [...resolvedTabs];
+              if (!nextTabs.includes('car')) {
+                const buddyIdx = nextTabs.indexOf('buddy');
+                if (buddyIdx !== -1) {
+                  nextTabs.splice(buddyIdx + 1, 0, 'car');
+                } else {
+                  nextTabs.push('car');
+                }
+              }
+              updateAppearancePatch({
+                visibleNavTabs: nextTabs,
+                showCarModeCard: true
+              });
+            }
+          };
+
+          const handleToggleBarTab = (tabId: any) => {
+            const exists = resolvedTabs.includes(tabId);
+            if (exists) {
+              if (resolvedTabs.length <= 1) return;
+              updateAppearancePatch({
+                visibleNavTabs: resolvedTabs.filter(t => t !== tabId)
+              });
+            } else {
+              const orderedAll = [
+                'dashboard',
+                'buddy',
+                'car',
+                'scenarios',
+                'phrasebook',
+                'practice',
+                'custom',
+                'analytics',
+                'settings'
+              ];
+              const nextSet = new Set([...resolvedTabs, tabId]);
+              updateAppearancePatch({
+                visibleNavTabs: orderedAll.filter(t => nextSet.has(t as any))
+              });
+            }
+          };
+
+          const allBarItems = [
+            { id: 'dashboard', emoji: '🏠', labelPl: 'Start (Ekran główny)', labelEn: 'Home (Dashboard)' },
+            { id: 'buddy', emoji: '🎙️', labelPl: 'AI Buddy (Rozmowa)', labelEn: 'AI Buddy (Voice Chat)' },
+            { id: 'car', emoji: '🚗', labelPl: 'Kierowca (Tryb Samochodowy)', labelEn: 'Driver (Car Mode)' },
+            { id: 'scenarios', emoji: '🧭', labelPl: 'Scenariusze', labelEn: 'Scenarios' },
+            { id: 'phrasebook', emoji: '🔖', labelPl: 'Zwroty (Fiszki)', labelEn: 'Phrasebook' },
+            { id: 'practice', emoji: '🎯', labelPl: 'Trening Dzienny', labelEn: 'Daily Practice' },
+            { id: 'custom', emoji: '✨', labelPl: 'Tematy AI', labelEn: 'AI Topics' },
+            { id: 'analytics', emoji: '📊', labelPl: 'Raporty i Postępy', labelEn: 'Reports & Analytics' },
+            { id: 'settings', emoji: '⚙️', labelPl: 'Ustawienia', labelEn: 'Settings' }
+          ];
+
+          return (
+            <div className="space-y-4 pt-1">
+              {/* 1. Dedicated 1-Click "Ukryj / Pokaż Kierowca" Box */}
+              <div
+                className={`p-4 rounded-2xl border-2 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                  isCarVisibleAnywhere
+                    ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-400/70 dark:border-amber-700/60'
+                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
+                    <span>🚗 Moduł „Kierowca” (Tryb Samochodowy Hands-Free)</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
+                        isCarVisibleAnywhere
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {isCarVisibleAnywhere
+                        ? lang === 'en'
+                          ? 'VISIBLE'
+                          : 'WIDOCZNY'
+                        : lang === 'en'
+                        ? 'HIDDEN'
+                        : 'UKRYTY'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    {lang === 'en'
+                      ? 'Controls whether the "Driver" tab appears in the bottom menu and on the Home dashboard.'
+                      : 'Steruje widocznością zakładki „Kierowca” na dolnym pasku menu oraz kafelka Trybu Samochodowego na ekranie Start.'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleToggleCarEverywhere}
+                    className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
+                      isCarVisibleAnywhere
+                        ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-sm'
+                        : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
+                    }`}
+                  >
+                    {isCarVisibleAnywhere
+                      ? lang === 'en'
+                        ? 'Hide "Driver" Module'
+                        : 'Ukryj „Kierowca”'
+                      : lang === 'en'
+                      ? 'Show "Driver" Module'
+                      : 'Pokaż „Kierowca”'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. Choose What Appears on the Bottom Navigation Bar */}
+              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">
+                      {lang === 'en'
+                        ? 'Select Which Icons Appear on the Bottom Navigation Bar:'
+                        : 'Wybierz, co ma być widoczne na dolnym pasku nawigacji:'}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {lang === 'en'
+                        ? `Currently showing ${resolvedTabs.length} of 9 tabs on the bottom bar. Click any tile to show or hide it.`
+                        : `Aktualnie na dolnym pasku wyświetla się ${resolvedTabs.length} z 9 zakładek. Kliknij wybrany kafelek, aby włączyć lub ukryć go na pasku.`}
+                    </div>
+                  </div>
+
+                  {/* Quick Bar Presets */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAppearancePatch({
+                          visibleNavTabs: ['dashboard', 'buddy', 'car', 'scenarios', 'phrasebook', 'analytics', 'settings'],
+                          showCarModeCard: true
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold hover:bg-indigo-100 cursor-pointer"
+                    >
+                      {lang === 'en' ? 'Default (with Driver)' : 'Domyślny (z Kierowcą)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAppearancePatch({
+                          visibleNavTabs: ['dashboard', 'buddy', 'scenarios', 'phrasebook', 'analytics', 'settings'],
+                          showCarModeCard: false
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold hover:bg-slate-300 cursor-pointer"
+                    >
+                      {lang === 'en' ? 'Classic (no Driver)' : 'Klasyczny (bez Kierowcy)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateAppearancePatch({
+                          visibleNavTabs: [
+                            'dashboard',
+                            'buddy',
+                            'car',
+                            'scenarios',
+                            'phrasebook',
+                            'practice',
+                            'custom',
+                            'analytics',
+                            'settings'
+                          ]
+                        })
+                      }
+                      className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 text-[11px] font-bold hover:bg-teal-100 cursor-pointer"
+                    >
+                      {lang === 'en' ? 'Show All (9)' : 'Wszystkie (9)'}
+                    </button>
+                  </div>
+                </div>
+
+                {/* Grid of all 9 Bar Items */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                  {allBarItems.map(item => {
+                    const isVisible = resolvedTabs.includes(item.id as any);
+                    const isLast = isVisible && resolvedTabs.length <= 1;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleToggleBarTab(item.id)}
+                        title={
+                          isLast
+                            ? lang === 'en'
+                              ? 'At least 1 tab must remain visible'
+                              : 'Co najmniej 1 zakładka musi pozostać widoczna'
+                            : undefined
+                        }
+                        className={`p-3 rounded-xl border-2 text-left text-xs font-bold flex items-center justify-between gap-2 transition-all cursor-pointer ${
+                          isVisible
+                            ? 'bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-600 text-indigo-900 dark:text-indigo-200 shadow-2xs'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-500 hover:border-slate-300'
+                        }`}
+                      >
+                        <span className="flex items-center gap-2 truncate">
+                          <span className="text-base">{item.emoji}</span>
+                          <span className="truncate">{lang === 'en' ? item.labelEn : item.labelPl}</span>
+                        </span>
+                        <span
+                          className={`text-[10px] font-extrabold px-2 py-0.5 rounded-md shrink-0 ${
+                            isVisible
+                              ? 'bg-indigo-600 text-white'
+                              : 'bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                          }`}
+                        >
+                          {isVisible
+                            ? lang === 'en'
+                              ? 'On Bar ✓'
+                              : 'Na pasku ✓'
+                            : lang === 'en'
+                            ? 'Hidden'
+                            : 'Ukryte'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Bar Labels & Size Quick Controls */}
+                <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                      {lang === 'en' ? 'Bar Height:' : 'Wysokość paska:'}
+                    </span>
+                    {(
+                      [
+                        { id: 'small', label: 'Mały' },
+                        { id: 'compact', label: 'Kompaktowy' },
+                        { id: 'normal', label: 'Standardowy' },
+                        { id: 'large', label: 'Duży' }
+                      ] as const
+                    ).map(sz => (
+                      <button
+                        key={sz.id}
+                        type="button"
+                        onClick={() => updateAppearancePatch({ menuSize: sz.id })}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                          (currentAppearance.menuSize || 'normal') === sz.id
+                            ? 'bg-indigo-600 border-indigo-600 text-white'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        {sz.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateAppearancePatch({
+                        showMenuLabels: currentAppearance.showMenuLabels === false ? true : false
+                      })
+                    }
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      currentAppearance.showMenuLabels !== false
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-500 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {currentAppearance.showMenuLabels !== false
+                      ? lang === 'en'
+                        ? 'Icon Labels: ON ✓'
+                        : 'Podpisy pod ikonami: WŁ. ✓'
+                      : lang === 'en'
+                      ? 'Icon Labels: OFF (Icons only)'
+                      : 'Podpisy pod ikonami: WYŁ. (Tylko ikony)'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+
       {/* 1-Click App Update & GitHub OTA Sync Tile */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
         <div className="flex items-center justify-between px-2">

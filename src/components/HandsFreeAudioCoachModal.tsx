@@ -202,10 +202,12 @@ const RECALL_RETRY_TEMPLATES: Array<(cleanTrans: string) => string> = [
 ];
 
 const FIRST_TRY_SUCCESS_FEEDBACK_PL = [
-  'Jest OK! Świetnie powiedziane. Posłuchaj jeszcze wzorca.',
-  'Brawo, jest OK! Dokładnie tak to brzmi po angielsku.',
+  'Świetnie! Bardzo naturalnie powiedziane. Posłuchaj jeszcze wzorca.',
+  'Doskonale! Dokładnie tak to brzmi po angielsku.',
   'Super wymowa, zaliczone! Posłuchaj native speakera.',
-  'Znakomicie, odpowiedź poprawna! Oto wzorzec.'
+  'Znakomicie, odpowiedź bezbłędna! Oto wzorzec.',
+  'Brawo! Trafione w punkt. Posłuchaj potwierdzenia lektora.',
+  'Rewelacja! Bardzo płynna odpowiedź.'
 ];
 
 const REPEAT_AFTER_ME_WHEN_WRONG_PL = [
@@ -223,10 +225,11 @@ const REPEAT_AFTER_ME_WHEN_SILENT_PL = [
 ];
 
 const ECHO_EVAL_OK_FEEDBACK_PL = [
-  'Jest OK! Bardzo dobrze powtórzone. Przechodzimy dalej.',
-  'Super, teraz jest OK! Świetna wymowa.',
+  'Świetnie! Bardzo dobrze powtórzone. Przechodzimy dalej.',
+  'Doskonale! Teraz wymowa brzmi bardzo naturalnie.',
   'Brawo, powtórzenie zaliczone! Dokładnie tak.',
-  'Jest OK! Brzmiało bardzo naturalnie.'
+  'Znakomicie! Brzmiało bardzo czysto i naturalnie.',
+  'Super! Bardzo ładnie powtórzony zwrot.'
 ];
 
 const ECHO_EVAL_NEXT_RETRY_PL = [
@@ -1507,8 +1510,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
                     <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-emerald-500/20 text-emerald-300 font-extrabold border border-emerald-500/30">
                       <CheckCircle2 className="w-4 h-4" />
                       {isEn
-                        ? `Evaluation: OK! (${Math.max(matchScorePct, 85)}%)`
-                        : `Ocena: Jest OK! Zaliczone (${Math.max(matchScorePct, 85)}%)`}
+                        ? `Evaluation: Excellent! (${Math.max(matchScorePct, 85)}%)`
+                        : `Ocena: Świetnie! Doskonała wymowa (${Math.max(matchScorePct, 85)}%)`}
                     </span>
                   ) : (
                     <div className="space-y-1">

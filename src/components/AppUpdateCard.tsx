@@ -26,6 +26,17 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.24.1',
+    date: '07.12.2026',
+    build: '3850 (071226-1035)',
+    title: 'Naturalne pochwały lektora PL („Świetnie”, „Doskonale”, „Znakomicie”), szybkie ukrywanie modułu „Kierowca” oraz konfigurator dolnego paska nawigacji w Ustawieniach',
+    changes: [
+      'Zastąpiono sztuczną wypowiedź „Jest OK!” zestawem naturalnych polskich pochwał lektora („Świetnie!”, „Doskonale!”, „Znakomicie!”, „Brawo!”, „Rewelacja!”, „Perfekcyjnie!”) w Trybie Samochodowym oraz w module „Słuchawki w kieszeni”.',
+      'W Ustawieniach dodano dedykowaną kartę „Dolny Pasek Nawigacji i Widoczność Modułu Kierowca”: jednym kliknięciem można ukryć lub włączyć moduł „Kierowca” (zarówno na dolnym pasku, jak i na ekranie Start).',
+      'Dodano przejrzysty konfigurator dolnego paska („Co ma być widoczne na pasku”) z przełącznikami dla każdej z 9 zakładek, szybkimi presetami układu oraz wyborem wysokości paska i podpisów pod ikonami.'
+    ]
+  },
+  {
     version: '3.24.0',
     date: '07.12.2026',
     build: '3840 (071226-1015)',

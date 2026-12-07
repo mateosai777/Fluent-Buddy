@@ -276,10 +276,12 @@ const DRIVER_RECALL_TEMPLATES: Array<(cleanTrans: string) => string> = [
 ];
 
 const DRIVER_FIRST_TRY_OK_PL = [
-  'Jest OK! Świetna odpowiedź. Posłuchaj jeszcze wzorca.',
-  'Brawo, jest OK! Dokładnie tak to brzmi po angielsku.',
-  'Znakomicie, zaliczone za pierwszym razem! Oto wzorzec.',
-  'Super wymowa! Posłuchaj potwierdzenia lektora.'
+  'Świetnie! Bardzo naturalna odpowiedź. Posłuchaj jeszcze wzorca.',
+  'Doskonale! Dokładnie tak to brzmi po angielsku.',
+  'Znakomicie! Zaliczone od razu za pierwszym razem. Oto wzorzec.',
+  'Brawo! Bardzo ładna wymowa. Posłuchaj potwierdzenia lektora.',
+  'Rewelacja! Trafione w sam punkt. Posłuchaj native speakera.',
+  'Perfekcyjnie! Właśnie o ten zwrot chodziło.'
 ];
 
 const DRIVER_RETRY_1_WRONG_PL = [
@@ -300,9 +302,11 @@ const DRIVER_RETRY_SLOWER_PL = [
 ];
 
 const DRIVER_ECHO_OK_PL = [
-  'Jest OK! Bardzo dobrze powtórzone. Jedziemy dalej.',
-  'Super, teraz jest OK! Świetna wymowa. Kolejny zwrot.',
-  'Brawo, powtórzenie zaliczone! Ruszamy do następnego zwrotu.'
+  'Świetnie! Bardzo dobrze powtórzone. Jedziemy dalej.',
+  'Doskonale! Teraz wymowa brzmi bardzo naturalnie. Kolejny zwrot.',
+  'Brawo, powtórzenie zaliczone! Ruszamy do następnego zwrotu.',
+  'Znakomicie! Dokładnie o taką wymowę chodziło. Jedziemy dalej.',
+  'Super! Bardzo czysto i wyraźnie powtórzone.'
 ];
 
 const DRIVER_FINAL_MOVE_ON_PL = [
@@ -1067,7 +1071,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
 
           const praisePl = pickFromBank(DRIVER_FIRST_TRY_OK_PL);
           setCockpitStatusBanner(
-            `✅ Jest OK! (${effectiveResult.scorePct}%) — wymowa zaliczona od razu!`
+            `✅ ${praisePl.split('.')[0]} (${effectiveResult.scorePct}%) — wymowa zaliczona od razu!`
           );
           setStage('speaking_pl');
           setCurrentlySpokenLine({ lang: 'PL', text: praisePl });
@@ -1178,7 +1182,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
 
               const echoOkPl = pickFromBank(DRIVER_ECHO_OK_PL);
               setCockpitStatusBanner(
-                `✅ Jest OK! (${echoResult.scorePct}%) — powtórzenie zaliczone w próbie ${attempt}/${MAX_CAR_RETRIES}!`
+                `✅ ${echoOkPl.split('.')[0]} (${echoResult.scorePct}%) — powtórzenie zaliczone w próbie ${attempt}/${MAX_CAR_RETRIES}!`
               );
               setStage('speaking_pl');
               setCurrentlySpokenLine({ lang: 'PL', text: echoOkPl });

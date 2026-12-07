@@ -37,6 +37,7 @@ export const DEFAULT_APPEARANCE: AppearanceConfig = {
   customExampleColor: '',
   customUserBubbleColor: '',
 
+  showCarModeCard: true,
   showExamSimulator: true,
   showDailyPhraseCard: true,
   showDashboardStats: true,
@@ -400,6 +401,10 @@ export function getResolvedAppearance(partial?: Partial<AppearanceConfig>): Appe
     customUserBubbleColor:
       typeof raw.customUserBubbleColor === 'string' ? raw.customUserBubbleColor.trim() : '',
 
+    showCarModeCard:
+      typeof raw.showCarModeCard === 'boolean'
+        ? raw.showCarModeCard
+        : DEFAULT_APPEARANCE.showCarModeCard,
     showExamSimulator:
       typeof raw.showExamSimulator === 'boolean'
         ? raw.showExamSimulator
