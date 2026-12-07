@@ -26,6 +26,15 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.24.2',
+    date: '07.12.2026',
+    build: '3860 (071226-1046)',
+    title: 'Uproszczona konfiguracja Dolnego Paska Nawigacji w Ustawieniach (wybór zakładek bezpośrednio z listy kafelków)',
+    changes: [
+      'Usunięto nadmiarowy górny boks „Moduł Kierowca” w Ustawieniach — widocznością zakładki „Kierowca” oraz pozostałych elementów paska steruje się bezpośrednio z listy opcji dolnego paska poniżej.'
+    ]
+  },
+  {
     version: '3.24.1',
     date: '07.12.2026',
     build: '3850 (071226-1035)',

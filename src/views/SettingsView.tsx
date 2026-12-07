@@ -675,24 +675,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* Bottom Navigation Bar & "Kierowca" Visibility Configurator Card */}
+      {/* Bottom Navigation Bar Configurator Card */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 {lang === 'en'
-                  ? 'Bottom Navigation Bar & "Driver" Mode Visibility'
-                  : 'Dolny Pasek Nawigacji i Widoczność Modułu „Kierowca”'}
+                  ? 'Bottom Navigation Bar Configuration'
+                  : 'Konfiguracja Dolnego Paska Nawigacji'}
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-50 dark:bg-amber-950/70 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
                 {lang === 'en' ? 'Customize Bar' : 'Co ma być widoczne na pasku'}
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400">
               {lang === 'en'
-                ? 'Hide or show the "Driver" module with 1 click, and freely choose which tabs are displayed on your bottom navigation bar.'
-                : 'Ukryj lub włącz moduł „Kierowca” jednym kliknięciem oraz zdecyduj, które dokładnie zakładki mają być widoczne na dolnym pasku nawigacji.'}
+                ? 'Choose which tabs and icons are displayed on your bottom navigation bar.'
+                : 'Zdecyduj, które zakładki (w tym „Kierowca”) mają być widoczne na dolnym pasku nawigacji.'}
             </p>
           </div>
           {renderCollapseBtn('navbar')}
@@ -703,9 +703,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           const resolvedTabs = Array.isArray(currentAppearance.visibleNavTabs) && currentAppearance.visibleNavTabs.length > 0
             ? currentAppearance.visibleNavTabs
             : (['dashboard', 'buddy', 'car', 'scenarios', 'phrasebook', 'analytics', 'settings'] as const);
-          const isCarInBar = resolvedTabs.includes('car');
-          const isCarOnDashboard = currentAppearance.showCarModeCard !== false;
-          const isCarVisibleAnywhere = isCarInBar || isCarOnDashboard;
 
           const updateAppearancePatch = (patch: Record<string, any>) => {
             onUpdatePreferences({
@@ -717,36 +714,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             });
           };
 
-          const handleToggleCarEverywhere = () => {
-            if (isCarVisibleAnywhere) {
-              const nextTabs = resolvedTabs.filter(t => t !== 'car');
-              updateAppearancePatch({
-                visibleNavTabs: nextTabs.length > 0 ? nextTabs : ['dashboard'],
-                showCarModeCard: false
-              });
-            } else {
-              const nextTabs = [...resolvedTabs];
-              if (!nextTabs.includes('car')) {
-                const buddyIdx = nextTabs.indexOf('buddy');
-                if (buddyIdx !== -1) {
-                  nextTabs.splice(buddyIdx + 1, 0, 'car');
-                } else {
-                  nextTabs.push('car');
-                }
-              }
-              updateAppearancePatch({
-                visibleNavTabs: nextTabs,
-                showCarModeCard: true
-              });
-            }
-          };
-
           const handleToggleBarTab = (tabId: any) => {
             const exists = resolvedTabs.includes(tabId);
             if (exists) {
               if (resolvedTabs.length <= 1) return;
               updateAppearancePatch({
-                visibleNavTabs: resolvedTabs.filter(t => t !== tabId)
+                visibleNavTabs: resolvedTabs.filter(t => t !== tabId),
+                ...(tabId === 'car' ? { showCarModeCard: false } : {})
               });
             } else {
               const orderedAll = [
@@ -762,7 +736,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               ];
               const nextSet = new Set([...resolvedTabs, tabId]);
               updateAppearancePatch({
-                visibleNavTabs: orderedAll.filter(t => nextSet.has(t as any))
+                visibleNavTabs: orderedAll.filter(t => nextSet.has(t as any)),
+                ...(tabId === 'car' ? { showCarModeCard: true } : {})
               });
             }
           };
@@ -781,62 +756,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           return (
             <div className="space-y-4 pt-1">
-              {/* 1. Dedicated 1-Click "Ukryj / Pokaż Kierowca" Box */}
-              <div
-                className={`p-4 rounded-2xl border-2 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-                  isCarVisibleAnywhere
-                    ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-400/70 dark:border-amber-700/60'
-                    : 'bg-slate-50 dark:bg-slate-800/50 border-slate-200 dark:border-slate-700'
-                }`}
-              >
-                <div className="space-y-1">
-                  <div className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
-                    <span>🚗 Moduł „Kierowca” (Tryb Samochodowy Hands-Free)</span>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold ${
-                        isCarVisibleAnywhere
-                          ? 'bg-emerald-600 text-white'
-                          : 'bg-slate-300 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
-                      }`}
-                    >
-                      {isCarVisibleAnywhere
-                        ? lang === 'en'
-                          ? 'VISIBLE'
-                          : 'WIDOCZNY'
-                        : lang === 'en'
-                        ? 'HIDDEN'
-                        : 'UKRYTY'}
-                    </span>
-                  </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-300">
-                    {lang === 'en'
-                      ? 'Controls whether the "Driver" tab appears in the bottom menu and on the Home dashboard.'
-                      : 'Steruje widocznością zakładki „Kierowca” na dolnym pasku menu oraz kafelka Trybu Samochodowego na ekranie Start.'}
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleToggleCarEverywhere}
-                    className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                      isCarVisibleAnywhere
-                        ? 'bg-rose-600 hover:bg-rose-500 text-white shadow-sm'
-                        : 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm'
-                    }`}
-                  >
-                    {isCarVisibleAnywhere
-                      ? lang === 'en'
-                        ? 'Hide "Driver" Module'
-                        : 'Ukryj „Kierowca”'
-                      : lang === 'en'
-                      ? 'Show "Driver" Module'
-                      : 'Pokaż „Kierowca”'}
-                  </button>
-                </div>
-              </div>
-
-              {/* 2. Choose What Appears on the Bottom Navigation Bar */}
+              {/* Choose What Appears on the Bottom Navigation Bar */}
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200/80 dark:border-slate-800 space-y-3">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                   <div>
