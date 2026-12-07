@@ -314,6 +314,13 @@ const DRIVER_FINAL_MOVE_ON_PL = [
   'Zostawmy ten zwrot na później i jedźmy dalej do kolejnego przykładu.'
 ];
 
+function formatPolishTranslationForSpeech(rawTranslation: string): string {
+  return rawTranslation
+    .trim()
+    .replace(/\s*\/\s*/g, ', lub ')
+    .replace(/[.!?]+$/, '');
+}
+
 function speakPolishDriverLine(textPl: string, preferences: UserPreferences): Promise<void> {
   return new Promise(resolve => {
     let settled = false;
@@ -342,7 +349,7 @@ function speakPolishDriverLine(textPl: string, preferences: UserPreferences): Pr
       {
         onEnd: () => {
           clearTimeout(safety);
-          setTimeout(finish, 340);
+          setTimeout(finish, 260);
         },
         onError: () => {
           clearTimeout(safety);
@@ -387,7 +394,7 @@ function speakEnglishDriverModel(
       {
         onEnd: () => {
           clearTimeout(safety);
-          setTimeout(finish, 360);
+          setTimeout(finish, 280);
         },
         onError: () => {
           clearTimeout(safety);
@@ -424,6 +431,8 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
   const [stage, setStage] = useState<DriverStage>('setup');
   const [queue, setQueue] = useState<DriveQueueEntry[]>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
+  // Explicit atomic HUD entry state locked to the exact item currently spoken by the active loop
+  const [activeHudEntry, setActiveHudEntry] = useState<DriveQueueEntry | null>(null);
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [countdownSec, setCountdownSec] = useState<number>(0);
   const [spokenTranscript, setSpokenTranscript] = useState<string>('');
@@ -448,13 +457,16 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
   const [needsReviewPhrases, setNeedsReviewPhrases] = useState<PhraseItem[]>([]);
   const [isReadingSummaryAloud, setIsReadingSummaryAloud] = useState<boolean>(false);
 
-  // Refs for async hands-free loop coordination
+  // Refs for async hands-free loop coordination (monotonic runIdRef prevents overlapping loops)
   const isRunningRef = useRef<boolean>(false);
+  const runIdRef = useRef<number>(0);
   const isPausedRef = useRef<boolean>(false);
   isPausedRef.current = isPaused;
   const recognitionRef = useRef<any>(null);
   const voiceCaptureRef = useRef<VoiceCaptureSession | null>(null);
   const manualActionTriggerRef = useRef<((command?: DriverVoiceCommand) => void) | null>(null);
+  const pendingManualCommandRef = useRef<DriverVoiceCommand>(null);
+  const isReplayingModelRef = useRef<boolean>(false);
   const wakeLockSentinelRef = useRef<any>(null);
 
   const startTimeRef = useRef<number>(Date.now());
@@ -588,7 +600,10 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
   }, []);
 
   const stopAllCarAudio = useCallback(() => {
+    runIdRef.current += 1;
     isRunningRef.current = false;
+    pendingManualCommandRef.current = null;
+    isReplayingModelRef.current = false;
     stopMic();
     stopSpeaking();
     setCurrentlySpokenLine(null);
@@ -622,21 +637,26 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
 
       const selected: PhraseItem[] = [];
       const pickedIds = new Set<string>();
+      const pickedNormPhrases = new Set<string>();
 
       for (const item of shuffled) {
         if (selected.length >= routePhraseCount) break;
-        if (!pickedIds.has(item.id)) {
+        const norm = item.phrase.trim().toLowerCase();
+        if (!pickedIds.has(item.id) && !pickedNormPhrases.has(norm)) {
           selected.push(item);
           pickedIds.add(item.id);
+          pickedNormPhrases.add(norm);
         }
       }
 
       if (selected.length < routePhraseCount) {
         for (const item of basePool) {
           if (selected.length >= routePhraseCount) break;
-          if (!pickedIds.has(item.id)) {
+          const norm = item.phrase.trim().toLowerCase();
+          if (!pickedIds.has(item.id) && !pickedNormPhrases.has(norm)) {
             selected.push(item);
             pickedIds.add(item.id);
+            pickedNormPhrases.add(norm);
           }
         }
       }
@@ -651,8 +671,11 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
     async (
       targetItem: PhraseItem,
       turnStage: 'user_turn' | 'echo_turn',
-      windowSeconds: number
+      windowSeconds: number,
+      myRunId: number
     ): Promise<SpeechEvalOutcome> => {
+      const isCurrentRun = () => isRunningRef.current && runIdRef.current === myRunId;
+
       matchedCurrentRef.current = false;
       spokenTranscriptRef.current = '';
       bestMatchRatioRef.current = 0;
@@ -665,18 +688,31 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
 
       let capturedWav = null as CapturedUtterance | null;
       let forceEndNow = false;
+      let turnActive = true;
 
       // Car Bluetooth HFP/A2DP switching buffer (450ms post-chime delay before opening mic)
       if (bluetoothCompensation) {
         await new Promise(r => setTimeout(r, 450));
       }
-      if (!isRunningRef.current) {
+      if (!isCurrentRun()) {
         return {
           passed: false,
           transcript: '',
           scorePct: 0,
           hadSpeech: false,
           voiceCommand: null
+        };
+      }
+
+      if (pendingManualCommandRef.current) {
+        const cmd = pendingManualCommandRef.current;
+        pendingManualCommandRef.current = null;
+        return {
+          passed: false,
+          transcript: '',
+          scorePct: 0,
+          hadSpeech: false,
+          voiceCommand: cmd
         };
       }
 
@@ -691,117 +727,167 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         }
       };
 
-      // 1. Start WebAudio VoiceCaptureSession with elevated cabin noise threshold when Bluetooth car filter is ON
+      const SpeechRec =
+        typeof window !== 'undefined'
+          ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+          : null;
+      const isNativeAndroidStt = Boolean(typeof window !== 'undefined' && (window as any).AndroidSTT && SpeechRec);
+
+      // 1. Start WebAudio VoiceCaptureSession only when not using native Android SpeechRecognizer
+      //    (prevents hardware microphone contention on Android phones)
       const cabinLevelMin = bluetoothCompensation ? 22 : 12;
-      try {
-        const vc = new VoiceCaptureSession({
-          getSilenceTimeoutMs: () => 2100,
-          onPhaseChange: phase => {
-            if (phase === 'speaking') {
-              setIsVoiceActive(true);
-            } else if (phase === 'idle') {
-              setIsVoiceActive(false);
+      if (!isNativeAndroidStt) {
+        try {
+          const vc = new VoiceCaptureSession({
+            getSilenceTimeoutMs: () => 2100,
+            isPaused: () => isPausedRef.current || isReplayingModelRef.current,
+            onPhaseChange: phase => {
+              if (!turnActive || !isCurrentRun()) return;
+              if (phase === 'speaking') {
+                setIsVoiceActive(true);
+              } else if (phase === 'idle') {
+                setIsVoiceActive(false);
+              }
+            },
+            onLevel: (lvl: number) => {
+              if (!turnActive || !isCurrentRun()) return;
+              setMicLevel(lvl / 100);
+              if (lvl >= cabinLevelMin) {
+                setIsVoiceActive(true);
+              }
+            },
+            onUtteranceReady: utterance => {
+              if (!capturedWav || utterance.durationMs >= capturedWav.durationMs) {
+                capturedWav = utterance;
+              }
             }
-          },
-          onLevel: (lvl: number) => {
-            setMicLevel(lvl / 100);
-            if (lvl >= cabinLevelMin) {
-              setIsVoiceActive(true);
-            }
-          },
-          onUtteranceReady: utterance => {
-            if (!capturedWav || utterance.durationMs >= capturedWav.durationMs) {
-              capturedWav = utterance;
-            }
+          });
+          const started = await vc.start();
+          if (started && turnActive && isCurrentRun()) {
+            voiceCaptureRef.current = vc;
+          } else if (started) {
+            vc.destroy();
           }
-        });
-        const started = await vc.start();
-        if (started) {
-          voiceCaptureRef.current = vc;
-        }
-      } catch {
-        // Fallback to SpeechRecognition if WebAudio getUserMedia is unavailable
-      }
-
-      // 2. Start SpeechRecognition in parallel for instant transcript & voice command detection
-      if (typeof window !== 'undefined') {
-        const SpeechRec =
-          (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-        if (SpeechRec) {
-          try {
-            const rec = new SpeechRec();
-            rec.lang = preferences.accent === 'british' ? 'en-GB' : 'en-US';
-            rec.continuous = true;
-            rec.interimResults = true;
-
-            rec.onresult = (event: any) => {
-              let fullText = '';
-              for (let i = 0; i < event.results.length; i++) {
-                fullText += event.results[i][0].transcript + ' ';
-              }
-              const cleaned = fullText.trim();
-              if (cleaned) {
-                spokenTranscriptRef.current = cleaned;
-                setSpokenTranscript(cleaned);
-
-                // Check for hands-free driver voice command ("Dalej", "Powtórz", "Podpowiedź", "Pauza")
-                if (voiceCommandsEnabled) {
-                  const cmd = detectDriverVoiceCommand(cleaned, targetItem.phrase);
-                  if (cmd) {
-                    detectedCommandRef.current = cmd;
-                    forceEndNow = true;
-                    return;
-                  }
-                }
-
-                const ratio = computeSpeechMatchRatio(targetItem.phrase, cleaned);
-                if (ratio > bestMatchRatioRef.current) {
-                  bestMatchRatioRef.current = ratio;
-                }
-                const pct = Math.round(bestMatchRatioRef.current * 100);
-                setMatchScorePct(pct);
-
-                const targetWordCount = normalizeTokensForSpeechMatch(targetItem.phrase).length;
-                const passThreshold = targetWordCount <= 3 ? 0.66 : 0.62;
-                if (ratio >= passThreshold && !matchedCurrentRef.current) {
-                  matchedCurrentRef.current = true;
-                  setMatchedCurrent(true);
-                  playAppFeedbackSound('success', true);
-                }
-              }
-            };
-
-            rec.onerror = () => {};
-            rec.onend = () => {
-              if (
-                isRunningRef.current &&
-                !isPausedRef.current &&
-                recognitionRef.current === rec &&
-                !forceEndNow
-              ) {
-                try {
-                  rec.start();
-                } catch {}
-              }
-            };
-
-            recognitionRef.current = rec;
-            rec.start();
-          } catch {}
+        } catch {
+          // Fallback to SpeechRecognition if WebAudio getUserMedia is unavailable
         }
       }
+
+      // 2. Start SpeechRecognition for instant transcript & voice command detection
+      let recRestartTimer: ReturnType<typeof setTimeout> | null = null;
+      let accumulatedRecText = '';
+
+      const launchRecognizer = () => {
+        if (!SpeechRec || !turnActive || forceEndNow || !isCurrentRun()) return;
+        try {
+          const rec = new SpeechRec();
+          rec.lang = preferences.accent === 'british' ? 'en-GB' : 'en-US';
+          rec.continuous = true;
+          rec.interimResults = true;
+
+          rec.onstart = () => {
+            if (!turnActive || !isCurrentRun()) return;
+            if (isNativeAndroidStt) {
+              setIsVoiceActive(true);
+              setMicLevel(0.45);
+            }
+          };
+
+          rec.onresult = (event: any) => {
+            if (!turnActive || !isCurrentRun() || isReplayingModelRef.current) return;
+            if (isNativeAndroidStt) {
+              setIsVoiceActive(true);
+              setMicLevel(0.82);
+            }
+            let sessionText = '';
+            for (let i = 0; i < event.results.length; i++) {
+              sessionText += ' ' + String(event.results[i][0]?.transcript || '');
+            }
+            const cleaned = `${accumulatedRecText} ${sessionText}`.replace(/\s+/g, ' ').trim();
+            if (cleaned) {
+              spokenTranscriptRef.current = cleaned;
+              setSpokenTranscript(cleaned);
+
+              // Check for hands-free driver voice command ("Dalej", "Powtórz", "Podpowiedź", "Pauza")
+              if (voiceCommandsEnabled) {
+                const cmd = detectDriverVoiceCommand(cleaned, targetItem.phrase);
+                if (cmd) {
+                  detectedCommandRef.current = cmd;
+                  forceEndNow = true;
+                  return;
+                }
+              }
+
+              const ratio = computeSpeechMatchRatio(targetItem.phrase, cleaned);
+              if (ratio > bestMatchRatioRef.current) {
+                bestMatchRatioRef.current = ratio;
+              }
+              const pct = Math.round(bestMatchRatioRef.current * 100);
+              setMatchScorePct(pct);
+
+              const targetWordCount = normalizeTokensForSpeechMatch(targetItem.phrase).length;
+              const passThreshold = targetWordCount <= 3 ? 0.66 : 0.62;
+              if (ratio >= passThreshold && !matchedCurrentRef.current) {
+                matchedCurrentRef.current = true;
+                setMatchedCurrent(true);
+                playAppFeedbackSound('success', true);
+              }
+            }
+          };
+
+          rec.onerror = () => {};
+          rec.onend = () => {
+            if (spokenTranscriptRef.current) {
+              accumulatedRecText = spokenTranscriptRef.current;
+            }
+            if (
+              turnActive &&
+              isCurrentRun() &&
+              !isPausedRef.current &&
+              !isReplayingModelRef.current &&
+              recognitionRef.current === rec &&
+              !forceEndNow &&
+              !matchedCurrentRef.current
+            ) {
+              recRestartTimer = setTimeout(() => {
+                if (
+                  turnActive &&
+                  isCurrentRun() &&
+                  !isPausedRef.current &&
+                  !forceEndNow &&
+                  !matchedCurrentRef.current
+                ) {
+                  launchRecognizer();
+                }
+              }, 160);
+            }
+          };
+
+          recognitionRef.current = rec;
+          rec.start();
+        } catch {}
+      };
+
+      launchRecognizer();
 
       // 3. Wait across the driver's response window
       const totalSliceMs = windowSeconds * 1000;
       const stepMs = 150;
       let elapsed = 0;
 
-      while (elapsed < totalSliceMs && isRunningRef.current && !forceEndNow) {
-        if (!isPausedRef.current) {
+      while (elapsed < totalSliceMs && isCurrentRun() && !forceEndNow) {
+        if (!isPausedRef.current && !isReplayingModelRef.current) {
           await new Promise(r => setTimeout(r, stepMs));
+          if (!isCurrentRun() || forceEndNow) break;
           elapsed += stepMs;
           const remaining = Math.max(1, Math.ceil((totalSliceMs - elapsed) / 1000));
           setCountdownSec(remaining);
+
+          if (pendingManualCommandRef.current) {
+            detectedCommandRef.current = pendingManualCommandRef.current;
+            pendingManualCommandRef.current = null;
+            break;
+          }
 
           if (detectedCommandRef.current) {
             break;
@@ -817,6 +903,13 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         }
       }
 
+      // Immediately mark turn inactive and clear any pending recognizer restart timer
+      turnActive = false;
+      if (recRestartTimer) {
+        clearTimeout(recRestartTimer);
+        recRestartTimer = null;
+      }
+
       if (voiceCaptureRef.current) {
         try {
           const flushed = voiceCaptureRef.current.flushCurrentUtterance();
@@ -827,7 +920,20 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
       }
 
       stopMic();
-      if (!isRunningRef.current) {
+
+      if (!isCurrentRun()) {
+        return {
+          passed: false,
+          transcript: '',
+          scorePct: 0,
+          hadSpeech: false,
+          voiceCommand: null
+        };
+      }
+
+      // Brief audio-focus settle delay after stopping SpeechRecognizer before TTS speaks next
+      await new Promise(r => setTimeout(r, 140));
+      if (!isCurrentRun()) {
         return {
           passed: false,
           transcript: '',
@@ -863,9 +969,17 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
             mimeType: capturedWav.mimeType,
             timeoutMs: 9000
           });
+          if (!isCurrentRun()) {
+            return {
+              passed: false,
+              transcript: '',
+              scorePct: 0,
+              hadSpeech: false,
+              voiceCommand: null
+            };
+          }
           const serverText = (sttResult?.transcript || '').trim();
           if (serverText) {
-            // Check if server transcript was a Polish/English voice command ("dalej", "powtórz", "podpowiedź", "pauza")
             if (voiceCommandsEnabled) {
               const cmd = detectDriverVoiceCommand(serverText, targetItem.phrase);
               if (cmd) {
@@ -944,22 +1058,29 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
     [preferences]
   );
 
-  // Main Hands-Free Car Driving Loop
+  // Main Hands-Free Car Driving Loop (strictly single-instance via myRunId)
   const runCarDriveLoop = useCallback(
     async (initialQueue: DriveQueueEntry[]) => {
+      const myRunId = ++runIdRef.current;
       isRunningRef.current = true;
+      pendingManualCommandRef.current = null;
+      const isCurrentRun = () => isRunningRef.current && runIdRef.current === myRunId;
+
       const workingQueue = [...initialQueue];
       let idx = 0;
 
-      while (idx < workingQueue.length && isRunningRef.current) {
-        while (isPausedRef.current && isRunningRef.current) {
+      while (idx < workingQueue.length && isCurrentRun()) {
+        while (isPausedRef.current && isCurrentRun()) {
           await new Promise(r => setTimeout(r, 250));
         }
-        if (!isRunningRef.current) break;
+        if (!isCurrentRun()) break;
 
         const currentEntry = workingQueue[idx];
         const item = currentEntry.item;
 
+        // Atomically lock HUD card state to the exact phrase item that will now be spoken
+        setActiveHudEntry(currentEntry);
+        setQueue([...workingQueue]);
         setCurrentIndex(idx);
         setSpokenTranscript('');
         setMatchedCurrent(false);
@@ -967,50 +1088,78 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         setRepeatAttemptNum(0);
         setShowFirstWordHintOnHud(false);
         setCockpitStatusBanner('');
+        stopMic();
         markCarPhraseSeen(item.id);
 
         // STEP 1: Lektor PL speaks the Polish phrase prompt
         setStage('speaking_pl');
-        const cleanTrans = item.translation.trim().replace(/[.!?]+$/, '');
+        const cleanTransForTts = formatPolishTranslationForSpeech(item.translation);
         const templateBank = currentEntry.isRecallRetry
           ? DRIVER_RECALL_TEMPLATES
           : DRIVER_PL_PROMPT_TEMPLATES;
-        const promptPl = templateBank[idx % templateBank.length](cleanTrans);
+        const promptPl = templateBank[idx % templateBank.length](cleanTransForTts);
 
         setCurrentlySpokenLine({ lang: 'PL', text: promptPl });
         await speakPolishDriverLine(promptPl, preferences);
-        if (!isRunningRef.current) break;
+        if (!isCurrentRun()) break;
 
-        while (isPausedRef.current && isRunningRef.current) {
+        // Check if driver pressed Skip or Hint while Polish prompt was speaking
+        if (pendingManualCommandRef.current === 'skip') {
+          pendingManualCommandRef.current = null;
+          setCurrentlySpokenLine(null);
+          idx += 1;
+          continue;
+        }
+
+        while (isPausedRef.current && isCurrentRun()) {
           await new Promise(r => setTimeout(r, 250));
         }
-        if (!isRunningRef.current) break;
+        if (!isCurrentRun()) break;
 
-        // STEP 2: Play prompt chime & listen for driver's English answer
-        playAppFeedbackSound('prompt', true);
-        setCurrentlySpokenLine(null);
-        setCockpitStatusBanner(
-          isEn
-            ? '🎙️ Your turn! Say the phrase in English (or say "Hint", "Repeat", "Skip", "Pause")'
-            : '🎙️ Twoja kolej! Powiedz zwrot po angielsku (lub komendę: „Podpowiedź”, „Powtórz”, „Dalej”, „Pauza”)'
-        );
+        let firstTurnResult: SpeechEvalOutcome;
 
-        const firstTurnResult = await runDriverSpeechTurn(item, 'user_turn', responseWindowSec);
-        if (!isRunningRef.current) break;
+        if (pendingManualCommandRef.current === 'hint') {
+          pendingManualCommandRef.current = null;
+          firstTurnResult = {
+            passed: false,
+            transcript: '',
+            scorePct: 0,
+            hadSpeech: false,
+            voiceCommand: 'hint'
+          };
+        } else {
+          // STEP 2: Play prompt chime & listen for driver's English answer
+          playAppFeedbackSound('prompt', true);
+          setCurrentlySpokenLine(null);
+          setCockpitStatusBanner(
+            isEn
+              ? '🎙️ Your turn! Say the phrase in English (or say "Hint", "Repeat", "Skip", "Pause")'
+              : '🎙️ Twoja kolej! Powiedz zwrot po angielsku (lub komendę: „Podpowiedź”, „Powtórz”, „Dalej”, „Pauza”)'
+          );
 
-        // Handle Hands-Free Voice Commands if triggered during Step 2
+          firstTurnResult = await runDriverSpeechTurn(
+            item,
+            'user_turn',
+            responseWindowSec,
+            myRunId
+          );
+          if (!isCurrentRun()) break;
+        }
+
+        // Handle Hands-Free Voice Commands or manual buttons if triggered during Step 2
         if (firstTurnResult.voiceCommand === 'skip') {
           const skipLine = 'Pomijam. Przechodzimy do kolejnego zwrotu.';
-          setCockpitStatusBanner('⏭️ Komenda głosowa: „Dalej” — pomijam zwrot');
+          setCockpitStatusBanner('⏭️ Pomijam zwrot — przechodzimy dalej');
           setCurrentlySpokenLine({ lang: 'PL', text: skipLine });
           await speakPolishDriverLine(skipLine, preferences);
+          if (!isCurrentRun()) break;
+          setCurrentlySpokenLine(null);
           idx += 1;
           continue;
         }
 
         if (firstTurnResult.voiceCommand === 'repeat') {
           setCockpitStatusBanner('🔁 Komenda głosowa: „Powtórz” — odtwarzam zwrot ponownie');
-          // Repeat same idx from Step 1
           continue;
         }
 
@@ -1021,9 +1170,9 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
           setCockpitStatusBanner('⏸️ Komenda głosowa: „Pauza” — sesja wstrzymana');
           setCurrentlySpokenLine({ lang: 'PL', text: pauseLine });
           await speakPolishDriverLine(pauseLine, preferences);
+          if (!isCurrentRun()) break;
           setCurrentlySpokenLine(null);
-          // Wait until unpaused, then replay current phrase
-          while (isPausedRef.current && isRunningRef.current) {
+          while (isPausedRef.current && isCurrentRun()) {
             await new Promise(r => setTimeout(r, 250));
           }
           continue;
@@ -1039,20 +1188,39 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
           setStage('speaking_pl');
           setCurrentlySpokenLine({ lang: 'PL', text: hintIntroPl });
           await speakPolishDriverLine(hintIntroPl, preferences);
-          if (!isRunningRef.current) break;
+          if (!isCurrentRun()) break;
+
+          if (pendingManualCommandRef.current === 'skip') {
+            pendingManualCommandRef.current = null;
+            setCurrentlySpokenLine(null);
+            idx += 1;
+            continue;
+          }
 
           setStage('speaking_en');
           setCurrentlySpokenLine({ lang: 'EN', text: firstWord, speedLabel: '0.85x' });
           await speakEnglishDriverModel(firstWord, preferences, 0.85);
-          if (!isRunningRef.current) break;
+          if (!isCurrentRun()) break;
+
+          if (pendingManualCommandRef.current === 'skip') {
+            pendingManualCommandRef.current = null;
+            setCurrentlySpokenLine(null);
+            idx += 1;
+            continue;
+          }
 
           playAppFeedbackSound('prompt', true);
           setCurrentlySpokenLine(null);
           setCockpitStatusBanner(
             `🎙️ Powiedz cały zwrot po angielsku (zaczyna się od: „${firstWord}...”)`
           );
-          effectiveResult = await runDriverSpeechTurn(item, 'user_turn', responseWindowSec);
-          if (!isRunningRef.current) break;
+          effectiveResult = await runDriverSpeechTurn(
+            item,
+            'user_turn',
+            responseWindowSec,
+            myRunId
+          );
+          if (!isCurrentRun()) break;
 
           if (effectiveResult.voiceCommand === 'skip') {
             idx += 1;
@@ -1076,20 +1244,35 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
           setStage('speaking_pl');
           setCurrentlySpokenLine({ lang: 'PL', text: praisePl });
           await speakPolishDriverLine(praisePl, preferences);
-          if (!isRunningRef.current) break;
+          if (!isCurrentRun()) break;
+
+          if (pendingManualCommandRef.current === 'skip') {
+            pendingManualCommandRef.current = null;
+            setCurrentlySpokenLine(null);
+            idx += 1;
+            continue;
+          }
 
           setStage('speaking_en');
           setCurrentlySpokenLine({ lang: 'EN', text: item.phrase, speedLabel: '1.0x' });
           await speakEnglishDriverModel(item.phrase, preferences, 1.0);
-          if (!isRunningRef.current) break;
+          if (!isCurrentRun()) break;
+          setCurrentlySpokenLine(null);
         } else {
           // STEP 3B: Driver answered INCORRECTLY or was silent -> 3-Attempt Correction Loop with 0.80x slowdown
           const MAX_CAR_RETRIES = 3;
           let attempt = 1;
           let lastAttemptHadSpeech = effectiveResult.hadSpeech;
           let passedInRetry = false;
+          let skippedDuringRetry = false;
 
-          while (attempt <= MAX_CAR_RETRIES && isRunningRef.current) {
+          while (attempt <= MAX_CAR_RETRIES && isCurrentRun()) {
+            if (pendingManualCommandRef.current === 'skip') {
+              pendingManualCommandRef.current = null;
+              skippedDuringRetry = true;
+              break;
+            }
+
             setRepeatAttemptNum(attempt);
             playAppFeedbackSound('retry', true);
 
@@ -1117,7 +1300,13 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
             setStage('speaking_pl');
             setCurrentlySpokenLine({ lang: 'PL', text: askRepeatPl });
             await speakPolishDriverLine(askRepeatPl, preferences);
-            if (!isRunningRef.current) break;
+            if (!isCurrentRun()) break;
+
+            if (pendingManualCommandRef.current === 'skip') {
+              pendingManualCommandRef.current = null;
+              skippedDuringRetry = true;
+              break;
+            }
 
             // Play the correct English phrase (0.95x on attempt 1, 0.80x on attempts 2 & 3)
             setStage('speaking_en');
@@ -1127,12 +1316,18 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
               speedLabel: speedBadge
             });
             await speakEnglishDriverModel(item.phrase, preferences, modelSpeedMultiplier);
-            if (!isRunningRef.current) break;
+            if (!isCurrentRun()) break;
 
-            while (isPausedRef.current && isRunningRef.current) {
+            if (pendingManualCommandRef.current === 'skip') {
+              pendingManualCommandRef.current = null;
+              skippedDuringRetry = true;
+              break;
+            }
+
+            while (isPausedRef.current && isCurrentRun()) {
               await new Promise(r => setTimeout(r, 250));
             }
-            if (!isRunningRef.current) break;
+            if (!isCurrentRun()) break;
 
             // Prompt chime + Bluetooth buffer + wait for driver's repetition
             playAppFeedbackSound('prompt', true);
@@ -1144,20 +1339,23 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
             const echoResult = await runDriverSpeechTurn(
               item,
               'echo_turn',
-              Math.max(7, responseWindowSec)
+              Math.max(7, responseWindowSec),
+              myRunId
             );
-            if (!isRunningRef.current) break;
+            if (!isCurrentRun()) break;
 
             // Check voice commands during correction loop
             if (echoResult.voiceCommand === 'skip') {
+              skippedDuringRetry = true;
               const skipLine = 'Pomijam i przechodzę do następnego zwrotu.';
               setCurrentlySpokenLine({ lang: 'PL', text: skipLine });
               await speakPolishDriverLine(skipLine, preferences);
+              if (!isCurrentRun()) break;
+              setCurrentlySpokenLine(null);
               break;
             }
 
             if (echoResult.voiceCommand === 'repeat') {
-              // Replay the same attempt number without incrementing attempt
               continue;
             }
 
@@ -1167,8 +1365,9 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
               const pauseLine = 'Tryb kierowcy wstrzymany.';
               setCurrentlySpokenLine({ lang: 'PL', text: pauseLine });
               await speakPolishDriverLine(pauseLine, preferences);
+              if (!isCurrentRun()) break;
               setCurrentlySpokenLine(null);
-              while (isPausedRef.current && isRunningRef.current) {
+              while (isPausedRef.current && isCurrentRun()) {
                 await new Promise(r => setTimeout(r, 250));
               }
               continue;
@@ -1187,6 +1386,8 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
               setStage('speaking_pl');
               setCurrentlySpokenLine({ lang: 'PL', text: echoOkPl });
               await speakPolishDriverLine(echoOkPl, preferences);
+              if (!isCurrentRun()) break;
+              setCurrentlySpokenLine(null);
               break;
             }
 
@@ -1206,13 +1407,20 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
               setStage('speaking_pl');
               setCurrentlySpokenLine({ lang: 'PL', text: moveOnPl });
               await speakPolishDriverLine(moveOnPl, preferences);
+              if (!isCurrentRun()) break;
+              setCurrentlySpokenLine(null);
               break;
             }
           }
 
           // Spaced Recall in Drive: if the phrase required 2+ attempts or wasn't passed, re-insert once 3 phrases later
           const prevRecalls = recallCountMapRef.current[item.id] || 0;
-          if (spacedRecallInDrive && (!passedInRetry || attempt >= 2) && prevRecalls < 1) {
+          if (
+            !skippedDuringRetry &&
+            spacedRecallInDrive &&
+            (!passedInRetry || attempt >= 2) &&
+            prevRecalls < 1
+          ) {
             recallCountMapRef.current[item.id] = prevRecalls + 1;
             const insertAt = Math.min(workingQueue.length, idx + 3);
             workingQueue.splice(insertAt, 0, { item, isRecallRetry: true });
@@ -1220,16 +1428,19 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
           }
         }
 
-        if (!isRunningRef.current) break;
+        if (!isCurrentRun()) break;
 
-        await new Promise(r => setTimeout(r, 550));
+        pendingManualCommandRef.current = null;
+        await new Promise(r => setTimeout(r, 480));
+        if (!isCurrentRun()) break;
         idx += 1;
       }
 
-      if (isRunningRef.current) {
+      if (isCurrentRun()) {
         isRunningRef.current = false;
         stopMic();
         setCurrentlySpokenLine(null);
+        setActiveHudEntry(null);
         setStage('completed');
         releaseWakeLock();
 
@@ -1275,13 +1486,14 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
       setNeedsReviewPhrases([]);
 
       setQueue(freshQueue);
+      setActiveHudEntry(freshQueue[0]);
       setCurrentIndex(0);
       setIsPaused(false);
       isPausedRef.current = false;
       startTimeRef.current = Date.now();
 
       acquireWakeLock();
-      runCarDriveLoop(freshQueue);
+      void runCarDriveLoop(freshQueue);
     },
     [stopAllCarAudio, buildDriveQueue, acquireWakeLock, runCarDriveLoop]
   );
@@ -1289,6 +1501,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
   const handleFinishDriveEarlyAndSummarize = useCallback(async () => {
     stopAllCarAudio();
     releaseWakeLock();
+    setActiveHudEntry(null);
     setStage('completed');
 
     const elapsedMin = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000));
@@ -1322,23 +1535,17 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
   };
 
   const handleCockpitSkip = () => {
+    if (!isRunningRef.current) return;
+    pendingManualCommandRef.current = 'skip';
     if (stage === 'user_turn' || stage === 'echo_turn') {
       manualActionTriggerRef.current?.('skip');
     } else {
-      stopAllCarAudio();
-      const remaining = queue.slice(currentIndex + 1);
-      if (remaining.length === 0) {
-        handleFinishDriveEarlyAndSummarize();
-      } else {
-        setQueue(remaining);
-        setCurrentIndex(0);
-        runCarDriveLoop(remaining);
-      }
+      stopSpeaking();
     }
   };
 
   const handleCockpitHintOrSlowModel = async () => {
-    const activeItem = queue[currentIndex]?.item;
+    const activeItem = (activeHudEntry ?? queue[currentIndex])?.item;
     if (!activeItem) return;
 
     setShowFirstWordHintOnHud(true);
@@ -1346,16 +1553,32 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
       manualActionTriggerRef.current?.('hint');
       return;
     }
+    if (stage === 'speaking_pl' && repeatAttemptNum === 0) {
+      pendingManualCommandRef.current = 'hint';
+      stopSpeaking();
+      return;
+    }
 
-    // Play slow 0.80x model immediately on tap
+    if (isReplayingModelRef.current) return;
+    isReplayingModelRef.current = true;
     const firstWord = extractFirstEnglishWord(activeItem.phrase);
     setCockpitStatusBanner(
       `💡 Pierwsze słowo: „${firstWord}” — odtwarzam wzorzec w wolnym tempie 0.80x`
     );
-    await speakEnglishDriverModel(activeItem.phrase, preferences, 0.8);
+    setCurrentlySpokenLine({
+      lang: 'EN',
+      text: activeItem.phrase,
+      speedLabel: '0.80x WOLNIEJ'
+    });
+    try {
+      await speakEnglishDriverModel(activeItem.phrase, preferences, 0.8);
+    } finally {
+      setCurrentlySpokenLine(null);
+      isReplayingModelRef.current = false;
+    }
   };
 
-  const currentEntry = queue[currentIndex];
+  const currentEntry = activeHudEntry ?? queue[currentIndex];
   const currentPhrase = currentEntry?.item;
 
   const categoriesList: Array<{ id: DriverCategoryFilter; labelPl: string; labelEn: string }> = [

@@ -361,6 +361,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
 
   const [queue, setQueue] = useState<Array<{ item: PhraseItem; isRecallRetry?: boolean }>>([]);
   const [currentIndex, setCurrentIndex] = useState<number>(0);
+  const [activeCardEntry, setActiveCardEntry] = useState<{ item: PhraseItem; isRecallRetry?: boolean } | null>(null);
   const [stage, setStage] = useState<AudioStepStage>('idle');
   const [isPaused, setIsPaused] = useState<boolean>(false);
   const [countdownSec, setCountdownSec] = useState<number>(0);
@@ -379,6 +380,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   const [isTranscribingRecording, setIsTranscribingRecording] = useState<boolean>(false);
 
   const isRunningRef = useRef<boolean>(false);
+  const runIdRef = useRef<number>(0);
+  const skipCurrentPhraseRef = useRef<boolean>(false);
   const isPausedRef = useRef<boolean>(false);
   isPausedRef.current = isPaused;
   const recognitionRef = useRef<any>(null);
@@ -428,7 +431,10 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
 
   const pickNextCoachPrompt = useCallback(
     (item: PhraseItem, isRecallRetry: boolean): string => {
-      const cleanTrans = item.translation.trim().replace(/[.!?]+$/, '');
+      const cleanTrans = item.translation
+        .trim()
+        .replace(/\s*\/\s*/g, ', lub ')
+        .replace(/[.!?]+$/, '');
       if (isRecallRetry) {
         const nextRetryIdx = (lastTemplateIdxRef.current + 1) % RECALL_RETRY_TEMPLATES.length;
         lastTemplateIdxRef.current = nextRetryIdx;
@@ -495,7 +501,10 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   }, []);
 
   const stopAllAudio = useCallback(() => {
+    runIdRef.current += 1;
     isRunningRef.current = false;
+    skipCurrentPhraseRef.current = false;
+    isReplayingModelRef.current = false;
     stopMic();
     stopSpeaking();
     setCurrentlySpokenLine(null);
@@ -504,6 +513,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   useEffect(() => {
     if (!isOpen) {
       stopAllAudio();
+      setActiveCardEntry(null);
       setStage('idle');
     }
     return () => {
@@ -534,8 +544,11 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       phraseId: string,
       baseWaitSeconds: number,
       passThreshold: number,
-      isRepeatAttempt: boolean
+      isRepeatAttempt: boolean,
+      myRunId: number
     ): Promise<SpeechAttemptResult> => {
+      const isCurrentRun = () => isRunningRef.current && runIdRef.current === myRunId;
+
       resetCurrentTurnSpeechState();
 
       const initialWaitSec = isRepeatAttempt ? Math.max(7, baseWaitSeconds + 1) : Math.max(5, baseWaitSeconds);
@@ -543,7 +556,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
 
       if (!listenWithMic) {
         let steps = initialWaitSec * 2;
-        while (steps > 0 && isRunningRef.current) {
+        while (steps > 0 && isCurrentRun() && !skipCurrentPhraseRef.current) {
           await new Promise(r => setTimeout(r, 500));
           if (!isPausedRef.current) {
             steps -= 1;
@@ -556,7 +569,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       // Play prompt chime BEFORE opening the microphone so the mic never records the chime sound
       playAudioCoachChime('prompt');
       await new Promise(r => setTimeout(r, 280));
-      if (!isRunningRef.current) {
+      if (!isCurrentRun() || skipCurrentPhraseRef.current) {
         return { passed: false, transcript: '', scorePct: 0, hadSpeech: false };
       }
 
@@ -566,6 +579,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       let vadCurrentlySpeaking = false;
       let accumulatedSpeechRec = '';
       let dingPlayedForMatch = false;
+      let recRestartTimer: ReturnType<typeof setTimeout> | null = null;
 
       const triggerFinish = () => {
         if (!finished) {
@@ -594,6 +608,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           getSilenceTimeoutMs: () => (isRepeatAttempt ? 1900 : 1750),
           isPaused: () => isPausedRef.current || isReplayingModelRef.current,
           onLevel: level => {
+            if (finished || !isCurrentRun()) return;
             setMicLevel(level);
             if (level >= 14) {
               vadDetectedVoice = true;
@@ -601,6 +616,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             }
           },
           onPhaseChange: phase => {
+            if (finished || !isCurrentRun()) return;
             const active = phase === 'speaking';
             vadCurrentlySpeaking = active;
             setIsVoiceActive(active);
@@ -625,7 +641,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
 
       // 2. Start live SpeechRecognition for instant zero-latency matching & live transcript preview
       const launchSpeechRecognizer = () => {
-        if (!SpeechRecognition || finished || !isRunningRef.current) return;
+        if (!SpeechRecognition || finished || !isCurrentRun() || skipCurrentPhraseRef.current) return;
         try {
           const rec = new SpeechRecognition();
           recognitionRef.current = rec;
@@ -634,6 +650,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           rec.interimResults = true;
 
           rec.onstart = () => {
+            if (finished || !isCurrentRun()) return;
             if (isNativeAndroidStt) {
               setIsVoiceActive(true);
               setMicLevel(45);
@@ -641,7 +658,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           };
 
           rec.onresult = (event: any) => {
-            if (isReplayingModelRef.current) return;
+            if (finished || !isCurrentRun() || isReplayingModelRef.current) return;
             lastSpeechTimestampRef.current = Date.now();
             vadDetectedVoice = true;
             if (isNativeAndroidStt) {
@@ -678,9 +695,23 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             if (spokenTranscriptRef.current) {
               accumulatedSpeechRec = spokenTranscriptRef.current;
             }
-            if (!finished && isRunningRef.current && !matchedCurrentRef.current) {
-              setTimeout(() => {
-                if (!finished && isRunningRef.current && !matchedCurrentRef.current) {
+            if (
+              !finished &&
+              isCurrentRun() &&
+              !isPausedRef.current &&
+              !isReplayingModelRef.current &&
+              !matchedCurrentRef.current &&
+              !skipCurrentPhraseRef.current
+            ) {
+              recRestartTimer = setTimeout(() => {
+                if (
+                  !finished &&
+                  isCurrentRun() &&
+                  !isPausedRef.current &&
+                  !isReplayingModelRef.current &&
+                  !matchedCurrentRef.current &&
+                  !skipCurrentPhraseRef.current
+                ) {
                   launchSpeechRecognizer();
                 }
               }, 160);
@@ -702,9 +733,9 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       let speechExtensionsUsed = 0;
       const maxSpeechExtensions = isRepeatAttempt ? 16 : 10;
 
-      while (remainingHalfSteps > 0 && !finished && isRunningRef.current) {
+      while (remainingHalfSteps > 0 && !finished && isCurrentRun() && !skipCurrentPhraseRef.current) {
         await new Promise(r => setTimeout(r, 500));
-        if (!isRunningRef.current || finished) break;
+        if (!isCurrentRun() || finished || skipCurrentPhraseRef.current) break;
         if (isPausedRef.current || isReplayingModelRef.current) continue;
 
         if (matchedCurrentRef.current) {
@@ -737,6 +768,13 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         setCountdownSec(Math.max(1, Math.ceil(remainingHalfSteps / 2)));
       }
 
+      // Immediately mark turn finished and cancel any pending recRestartTimer so STT never restarts during TTS!
+      finished = true;
+      if (recRestartTimer) {
+        clearTimeout(recRestartTimer);
+        recRestartTimer = null;
+      }
+
       // 4. Flush any recorded audio from VoiceCaptureSession if it hasn't emitted yet
       if (voiceCaptureRef.current && (vadDetectedVoice || spokenTranscriptRef.current)) {
         try {
@@ -748,26 +786,15 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       }
 
       // Stop active microphone streams before transcription/evaluation
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.onend = null;
-          recognitionRef.current.onresult = null;
-          recognitionRef.current.onerror = null;
-          recognitionRef.current.stop();
-        } catch {}
-        recognitionRef.current = null;
-      }
-      if (voiceCaptureRef.current) {
-        try {
-          voiceCaptureRef.current.destroy();
-        } catch {}
-        voiceCaptureRef.current = null;
-      }
-      manualFinishAttemptRef.current = null;
-      setMicLevel(0);
-      setIsVoiceActive(false);
+      stopMic();
 
-      if (!isRunningRef.current) {
+      if (!isCurrentRun() || skipCurrentPhraseRef.current) {
+        return { passed: false, transcript: '', scorePct: 0, hadSpeech: false };
+      }
+
+      // Brief audio-focus settle delay after stopping SpeechRecognizer before TTS speaks next
+      await new Promise(r => setTimeout(r, 140));
+      if (!isCurrentRun() || skipCurrentPhraseRef.current) {
         return { passed: false, transcript: '', scorePct: 0, hadSpeech: false };
       }
 
@@ -784,6 +811,9 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             mimeType: capturedWav.mimeType,
             timeoutMs: 9000
           });
+          if (!isCurrentRun() || skipCurrentPhraseRef.current) {
+            return { passed: false, transcript: '', scorePct: 0, hadSpeech: false };
+          }
           const sttText = (sttResult.transcript || '').trim();
           if (sttText) {
             const sttRatio = computeSpeechMatchRatio(targetPhrase, sttText);
@@ -832,6 +862,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       listenWithMic,
       preferences.accent,
       resetCurrentTurnSpeechState,
+      stopMic,
       onPracticePhraseSuccess
     ]
   );
@@ -841,7 +872,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
    * without losing the user's current recording turn.
    */
   const handleReplayModelDuringTurn = async () => {
-    const activeEntry = queue[currentIndex];
+    const activeEntry = activeCardEntry ?? queue[currentIndex];
     if (!activeEntry || isReplayingModelRef.current) return;
     isReplayingModelRef.current = true;
     setCurrentlySpokenLine({ lang: 'EN', text: activeEntry.item.phrase });
@@ -917,17 +948,28 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
       currentQueue: Array<{ item: PhraseItem; isRecallRetry?: boolean }>,
       startIdx: number
     ) => {
+      const myRunId = ++runIdRef.current;
+      isRunningRef.current = true;
+      skipCurrentPhraseRef.current = false;
+      const isCurrentRun = () => isRunningRef.current && runIdRef.current === myRunId;
+
       let workingQueue = [...currentQueue];
       let idx = startIdx;
 
-      while (idx < workingQueue.length && isRunningRef.current) {
+      while (idx < workingQueue.length && isCurrentRun()) {
         if (isPausedRef.current) {
           await new Promise(r => setTimeout(r, 350));
           continue;
         }
+        if (!isCurrentRun()) return;
 
         const entry = workingQueue[idx];
         const phraseItem = entry.item;
+
+        // Atomically bind displayed card state to the exact phrase item that will now be spoken
+        skipCurrentPhraseRef.current = false;
+        setActiveCardEntry(entry);
+        setQueue([...workingQueue]);
         setCurrentIndex(idx);
         setRepeatAttemptNum(0);
         setCoachStatusBanner('');
@@ -949,7 +991,14 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
         setCurrentlySpokenLine({ lang: 'PL', text: plPromptText });
         await speakPolishCoachLine(plPromptText, preferences);
         setCurrentlySpokenLine(null);
-        if (!isRunningRef.current) return;
+        if (!isCurrentRun()) return;
+
+        if (skipCurrentPhraseRef.current) {
+          skipCurrentPhraseRef.current = false;
+          setCompletedCount(c => c + 1);
+          idx += 1;
+          continue;
+        }
 
         // =====================================================================
         // STEP 2: User Turn — Record and evaluate user's initial answer
@@ -960,9 +1009,17 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           phraseItem.id,
           pauseSeconds,
           0.68,
-          false
+          false,
+          myRunId
         );
-        if (!isRunningRef.current) return;
+        if (!isCurrentRun()) return;
+
+        if (skipCurrentPhraseRef.current) {
+          skipCurrentPhraseRef.current = false;
+          setCompletedCount(c => c + 1);
+          idx += 1;
+          continue;
+        }
 
         if (initialAttempt.passed) {
           // ===================================================================
@@ -975,19 +1032,26 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           setCurrentlySpokenLine({ lang: 'PL', text: praiseLine });
           await speakPolishCoachLine(praiseLine, preferences);
           setCurrentlySpokenLine(null);
-          if (!isRunningRef.current) return;
+          if (!isCurrentRun()) return;
+
+          if (skipCurrentPhraseRef.current) {
+            skipCurrentPhraseRef.current = false;
+            setCompletedCount(c => c + 1);
+            idx += 1;
+            continue;
+          }
 
           setStage('speaking_en');
           setCurrentlySpokenLine({ lang: 'EN', text: phraseItem.phrase });
           await speakEnglishModel(phraseItem.phrase, preferences, 1.0);
           setCurrentlySpokenLine(null);
-          if (!isRunningRef.current) return;
+          if (!isCurrentRun()) return;
 
-          if (readExampleToo && phraseItem.example) {
+          if (readExampleToo && phraseItem.example && !skipCurrentPhraseRef.current) {
             setCurrentlySpokenLine({ lang: 'EN', text: phraseItem.example });
             await speakEnglishModel(phraseItem.example, preferences, 1.0);
             setCurrentlySpokenLine(null);
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun()) return;
           }
         } else {
           // ===================================================================
@@ -1002,7 +1066,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
           const maxRepeatAttempts = 3;
 
           for (let attemptIdx = 1; attemptIdx <= maxRepeatAttempts; attemptIdx++) {
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun() || skipCurrentPhraseRef.current) break;
             setRepeatAttemptNum(attemptIdx);
 
             // 1. Ask the user in Polish to repeat after the model (stage stays evaluating so screen matches voice!)
@@ -1027,7 +1091,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             setCurrentlySpokenLine({ lang: 'PL', text: repeatPromptPl });
             await speakPolishCoachLine(repeatPromptPl, preferences);
             setCurrentlySpokenLine(null);
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun()) return;
+            if (skipCurrentPhraseRef.current) break;
 
             // 2. NOW switch stage to `speaking_en` and play the exact English phrase shown on screen!
             setStage('speaking_en');
@@ -1035,7 +1100,8 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             setCurrentlySpokenLine({ lang: 'EN', text: phraseItem.phrase });
             await speakEnglishModel(phraseItem.phrase, preferences, modelSpeedMultiplier);
             setCurrentlySpokenLine(null);
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun()) return;
+            if (skipCurrentPhraseRef.current) break;
 
             // 3. Wait for the user's new recording attempt (`echo_turn`)
             setStage('echo_turn');
@@ -1050,9 +1116,11 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               phraseItem.id,
               Math.max(6, pauseSeconds + 2),
               attemptIdx === 1 ? 0.65 : 0.6,
-              true
+              true,
+              myRunId
             );
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun()) return;
+            if (skipCurrentPhraseRef.current) break;
 
             lastAttemptHadSpeech = repeatResult.hadSpeech;
             lastAttemptTranscript = repeatResult.transcript;
@@ -1066,7 +1134,7 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
               setCurrentlySpokenLine({ lang: 'PL', text: okLine });
               await speakPolishCoachLine(okLine, preferences);
               setCurrentlySpokenLine(null);
-              if (!isRunningRef.current) return;
+              if (!isCurrentRun()) return;
               break;
             }
 
@@ -1077,14 +1145,14 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             }
           }
 
-          if (!repeatPassed) {
+          if (!repeatPassed && !skipCurrentPhraseRef.current) {
             setStage('evaluating');
             const missLine = pickFromBank(ECHO_EVAL_FINAL_MISS_PL);
             setCoachStatusBanner(`ℹ️ ${missLine}`);
             setCurrentlySpokenLine({ lang: 'PL', text: missLine });
             await speakPolishCoachLine(missLine, preferences);
             setCurrentlySpokenLine(null);
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun()) return;
 
             // Schedule phrase to return 2 cards later so it gets reinforced
             const retriesSoFar = recallCountMapRef.current[phraseItem.id] || 0;
@@ -1104,25 +1172,28 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
             }
           }
 
-          if (readExampleToo && phraseItem.example) {
+          if (readExampleToo && phraseItem.example && !skipCurrentPhraseRef.current) {
             setStage('speaking_en');
             setCurrentlySpokenLine({ lang: 'EN', text: phraseItem.example });
             await speakEnglishModel(phraseItem.example, preferences, 1.0);
             setCurrentlySpokenLine(null);
-            if (!isRunningRef.current) return;
+            if (!isCurrentRun()) return;
           }
         }
 
+        skipCurrentPhraseRef.current = false;
+
         // Brief pause before transitioning to the next phrase window so the user sees the final state clearly
-        await new Promise(r => setTimeout(r, 650));
-        if (!isRunningRef.current) return;
+        await new Promise(r => setTimeout(r, 550));
+        if (!isCurrentRun()) return;
 
         setCompletedCount(c => c + 1);
         idx += 1;
       }
 
-      if (isRunningRef.current) {
+      if (isCurrentRun()) {
         isRunningRef.current = false;
+        setActiveCardEntry(null);
         setStage('completed');
         const elapsedMin = Math.max(1, Math.round((Date.now() - startTimeRef.current) / 60000));
         onFinishAudioSession?.(elapsedMin);
@@ -1147,29 +1218,30 @@ export const HandsFreeAudioCoachModal: React.FC<HandsFreeAudioCoachModalProps> =
   const handleStartAudioCoach = () => {
     stopAllAudio();
     const initialQ = buildInitialQueue();
+    if (initialQ.length === 0) return;
     recallCountMapRef.current = {};
     promptDeckRef.current = [];
     setQueue(initialQ);
+    setActiveCardEntry(initialQ[0]);
     setCurrentIndex(0);
     setCompletedCount(0);
     setRepeatAttemptNum(0);
     setIsPaused(false);
     isPausedRef.current = false;
     startTimeRef.current = Date.now();
-    isRunningRef.current = true;
     void runLoopFromIndex(initialQ, 0);
   };
 
   const handleSkipNext = () => {
     if (!isRunningRef.current || currentIndex + 1 >= queue.length) return;
-    stopAllAudio();
-    isRunningRef.current = true;
-    void runLoopFromIndex(queue, currentIndex + 1);
+    skipCurrentPhraseRef.current = true;
+    stopSpeaking();
+    manualFinishAttemptRef.current?.();
   };
 
   if (!isOpen) return null;
 
-  const activeEntry = queue[currentIndex];
+  const activeEntry = activeCardEntry ?? queue[currentIndex];
   const activePhrase = activeEntry?.item;
 
   return (

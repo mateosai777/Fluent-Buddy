@@ -167,6 +167,7 @@ export function initAndroidNativeBridge(): void {
       onvoiceschanged: null as (() => void) | null,
       getVoices: () => syntheticVoices,
       cancel: () => {
+        const prev = currentUtterance;
         isCurrentlySpeaking = false;
         currentUtterance = null;
         currentUtteranceId = '';
@@ -174,6 +175,13 @@ export function initAndroidNativeBridge(): void {
           ttsBridge.stop();
         } catch {
           // ignore
+        }
+        if (prev) {
+          try {
+            prev.onend?.({ type: 'end', utterance: prev });
+          } catch {
+            // ignore
+          }
         }
       },
       pause: () => {
@@ -188,6 +196,16 @@ export function initAndroidNativeBridge(): void {
         if (!utterance || !String(utterance.text || '').trim()) {
           utterance?.onend?.({ type: 'end', utterance });
           return;
+        }
+        const prev = currentUtterance;
+        if (prev && prev !== utterance) {
+          currentUtterance = null;
+          currentUtteranceId = '';
+          try {
+            prev.onend?.({ type: 'end', utterance: prev });
+          } catch {
+            // ignore
+          }
         }
         utteranceCounter++;
         const uid = `fb_utt_${utteranceCounter}`;
@@ -254,6 +272,9 @@ export function initAndroidNativeBridge(): void {
 
       stop() {
         this._active = false;
+        if (activeRecognizer === this) {
+          activeRecognizer = null;
+        }
         try {
           sttBridge.stopListening();
         } catch {
@@ -263,6 +284,9 @@ export function initAndroidNativeBridge(): void {
 
       abort() {
         this._active = false;
+        if (activeRecognizer === this) {
+          activeRecognizer = null;
+        }
         try {
           sttBridge.cancelListening();
         } catch {

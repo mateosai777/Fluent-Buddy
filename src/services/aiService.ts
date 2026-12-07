@@ -168,6 +168,7 @@ let activeSafetyTimer: ReturnType<typeof setTimeout> | null = null;
 let activeEndPollTimer: ReturnType<typeof setTimeout> | null = null;
 // Strong module-level reference prevents Chrome/Chromium from garbage-collecting active utterances mid-sentence
 let activeUtterance: SpeechSynthesisUtterance | null = null;
+let activePendingFinishCallback: (() => void) | null = null;
 
 const APP_MUTE_STORAGE_KEY = 'fluent_buddy_app_muted_v1';
 let appAudioMutedCached: boolean | null = null;
@@ -320,6 +321,8 @@ export function stopSpeaking() {
   activeSpeakGeneration++;
   clearActiveTimers();
   activeUtterance = null;
+  const pendingCb = activePendingFinishCallback;
+  activePendingFinishCallback = null;
   if (typeof window !== 'undefined') {
     try {
       (window as any).AndroidTTS?.stop?.();
@@ -329,6 +332,11 @@ export function stopSpeaking() {
         window.speechSynthesis.cancel();
       }
     }
+  }
+  if (pendingCb) {
+    try {
+      pendingCb();
+    } catch {}
   }
 }
 
@@ -550,18 +558,24 @@ export function speakText(
   activeUtterance = utterance;
 
   let finished = false;
-  const finishOnce = (isErr = false) => {
-    if (finished || myGen !== activeSpeakGeneration) return;
+  const finishOnce = (isErr = false, forceFromCancel = false) => {
+    if (finished) return;
+    if (!forceFromCancel && myGen !== activeSpeakGeneration) return;
     finished = true;
     clearActiveTimers();
     if (activeUtterance === utterance) {
       activeUtterance = null;
     }
-    if (isErr) {
+    if (activePendingFinishCallback === cancelHandler) {
+      activePendingFinishCallback = null;
+    }
+    if (isErr && !forceFromCancel) {
       callbacks?.onError?.();
     }
     callbacks?.onEnd?.();
   };
+  const cancelHandler = () => finishOnce(false, true);
+  activePendingFinishCallback = cancelHandler;
 
   const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
   const waitUntilNotSpeaking = (pollsRemaining = 24) => {
@@ -654,18 +668,24 @@ export function speakPolishText(
   activeUtterance = utterance;
 
   let finished = false;
-  const finishOnce = (isErr = false) => {
-    if (finished || myGen !== activeSpeakGeneration) return;
+  const finishOnce = (isErr = false, forceFromCancel = false) => {
+    if (finished) return;
+    if (!forceFromCancel && myGen !== activeSpeakGeneration) return;
     finished = true;
     clearActiveTimers();
     if (activeUtterance === utterance) {
       activeUtterance = null;
     }
-    if (isErr) {
+    if (activePendingFinishCallback === cancelHandler) {
+      activePendingFinishCallback = null;
+    }
+    if (isErr && !forceFromCancel) {
       callbacks?.onError?.();
     }
     callbacks?.onEnd?.();
   };
+  const cancelHandler = () => finishOnce(false, true);
+  activePendingFinishCallback = cancelHandler;
 
   const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
   const waitUntilNotSpeaking = (pollsRemaining = 24) => {
@@ -753,9 +773,11 @@ export function createStreamingSpeaker(options: {
     options.onStart?.();
   };
 
-  const notifyAllEndWhenTrulySilent = (pollsLeft = 25) => {
-    if (allEndedNotified || canceled || myGen !== activeSpeakGeneration) return;
+  const notifyAllEndWhenTrulySilent = (pollsLeft = 25, forceFromCancel = false) => {
+    if (allEndedNotified) return;
+    if (!forceFromCancel && (canceled || myGen !== activeSpeakGeneration)) return;
     if (
+      !forceFromCancel &&
       typeof window !== 'undefined' &&
       'speechSynthesis' in window &&
       (window.speechSynthesis.speaking || window.speechSynthesis.pending) &&
@@ -767,8 +789,13 @@ export function createStreamingSpeaker(options: {
     allEndedNotified = true;
     clearActiveTimers();
     activeUtterance = null;
+    if (activePendingFinishCallback === streamCancelHandler) {
+      activePendingFinishCallback = null;
+    }
     options.onAllEnd?.();
   };
+  const streamCancelHandler = () => notifyAllEndWhenTrulySilent(0, true);
+  activePendingFinishCallback = streamCancelHandler;
 
   const speakNext = () => {
     if (canceled || myGen !== activeSpeakGeneration) return;

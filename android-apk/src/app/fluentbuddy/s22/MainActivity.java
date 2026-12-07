@@ -200,6 +200,11 @@ public class MainActivity extends Activity {
                     }
 
                     @Override
+                    public void onStop(String utteranceId, boolean interrupted) {
+                        evalJs("window.__onAndroidTtsEnd && window.__onAndroidTtsEnd(" + JSONObject.quote(utteranceId) + ");");
+                    }
+
+                    @Override
                     public void onError(String utteranceId) {
                         evalJs("window.__onAndroidTtsError && window.__onAndroidTtsError(" + JSONObject.quote(utteranceId) + ", 'tts-error');");
                     }
@@ -632,6 +637,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void speak(final String text, final String lang, final float rate, final float pitch, final String utteranceId) {
             mainHandler.post(() -> {
+                // Ensure any active SpeechRecognizer is fully stopped before TTS begins speaking so STT never steals audio focus
+                if (sttActive || speechRecognizer != null) {
+                    sttActive = false;
+                    sttContinuous = false;
+                    destroySpeechRecognizer();
+                }
                 enforceMediaAudioMode();
                 if (!ttsReady || textToSpeech == null || text == null || text.trim().isEmpty()) {
                     evalJs("window.__onAndroidTtsEnd && window.__onAndroidTtsEnd(" + JSONObject.quote(utteranceId != null ? utteranceId : "") + ");");
@@ -713,6 +724,7 @@ public class MainActivity extends Activity {
                         speechRecognizer.stopListening();
                     } catch (Exception ignored) {
                     }
+                    destroySpeechRecognizer();
                 }
             });
         }

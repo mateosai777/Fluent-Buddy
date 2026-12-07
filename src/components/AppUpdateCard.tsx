@@ -26,6 +26,16 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.24.3',
+    date: '07.12.2026',
+    build: '3870 (071226-1122)',
+    title: 'Atomowa synchronizacja zwrotów na ekranie z głosem lektora w modułach „Kierowca” i „Słuchawki w kieszeni”',
+    changes: [
+      'Naprawiono błąd rozjeżdżania się zwrotu wyświetlanego na karcie z kwestią wypowiadaną przez lektora — wprowadzono jednoznaczny token pętli (runId) oraz atomowy stan aktywnego zwrotu (activeHudEntry / activeCardEntry).',
+      'Naprawiono anulowanie obietnic TTS (stopSpeaking) oraz natywny mostek Android TTS/STT (UtteranceProgressListener.onStop i separację mikrofonu WebAudio od AndroidSTT), eliminując nakładające się w tle pętle głosowe.'
+    ]
+  },
+  {
     version: '3.24.2',
     date: '07.12.2026',
     build: '3860 (071226-1046)',
