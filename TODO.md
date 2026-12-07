@@ -1,0 +1,443 @@
+# TODO.md – Pełny Kontekst, Historia Zmian i Architektura Fluent Buddy
+
+> **Ostatnia aktualizacja:** `2026-12-02 02:02`  
+> **Punkt przywracania (Backup archiwum przed Etapem 19):** `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` (instrukcja przywrócenia 1 komendą w [`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))
+
+Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach**, listę wdrożonych zmian architektonicznych, mapę plików oraz plan dalszego rozwoju.
+> **Dokumenty identyfikacyjne dla AI i programistów:** Zobacz również **[`/CLAUDE.md`](./CLAUDE.md)** (instrukcje dla Claude AI i asystentów kodujących), **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** (pełna specyfikacja techniczna wszystkich plików, funkcji, endpointów API i algorytmów) oraz **[`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)** (instrukcja powrotu do kopii zapasowej).
+
+---
+
+## 1. Streszczenie Technologiczne (Tech Stack)
+
+- **Frontend**: React 19 + TypeScript + Vite 6 + Tailwind CSS 4 + Lucide React (ikony) + `vite-plugin-pwa` (Progressive Web App).
+- **Backend**: Node.js + Express (`server.ts`) działający jako jednolite proxy API dla Google Gemini (`@google/genai`) z automatycznym zarządzaniem limitami modeli (`server/buddy/model-quota.ts`).
+- **Obsługa Głosu (Voice & Speech)**:
+  - *Czat AI Buddy (EN + PL)*: Czyste nagrywanie audio przez `Web Audio API` (`VoiceCaptureSession` — 16 kHz mono WAV + adaptacyjny detektor ciszy VAD + żywy pasek poziomu głosu) z płynnym suwakiem czasu ciszy (`1,0s – 6,0s` co `0,2s`) oraz dwujęzyczną transkrypcją AI (`/api/buddy/transcribe-bilingual`) w trybie **Hands-Free** i pod przyciskiem mikrofonu.
+  - *Trening wymowy (Moje Zwroty i Trening Dzienny)*: Przeglądarkowe `Web Speech API` (`SpeechRecognition` / `webkitSpeechRecognition`) z pomiarem tempa mówienia (**WPM**) i pewności rozpoznania słów (**Word-Confidence**).
+  - *Text-to-Speech (TTS)*: `window.speechSynthesis` z wyborem głosu lektora (katalog 10 profili + wszystkie głosy urządzenia), akcentu (`American` / `British`), prędkości (`0.75x` – `1.15x`) oraz barwy głosu (`speechPitch`).
+- **Baza Danych i Pamięć (Persistence)**:
+  - `localStorage` w przeglądarce z separacją kluczy dla ustawień Buddy'ego, pamięci długoterminowej, słownika zwrotów oraz historii raportów sesji (`sessionStorage` dla aktywnej rozmowy w trakcie zmiany zakładek).
+
+---
+
+## 2. Krok po kroku: Jak powstawała aplikacja (Zrealizowane Etapy)
+
+### Etap 1: Fundament UI, Nawigacja Mobilna i Dashboard
+- [x] Stworzenie responsywnego układu aplikacji z górnym paskiem `Header.tsx` (wszystkie ikony i selektor poziomu CEFR w jednej linii) oraz dolną nawigacją `BottomNav.tsx`.
+- [x] Obsługa trybu jasnego i ciemnego (`darkMode`) synchronizowana z klasą `dark` na elemencie `<html>`.
+- [x] Widok **Dashboard (`DashboardView.tsx`)**: dzienny cel w minutach, streak dni nauki, zwrot dnia oraz szybkie przejście do rozmowy z AI Buddy.
+
+### Etap 2: Ekran Rozmowy z AI Buddy (`AiBuddyView.tsx`) i Ergonomia Głosowa
+- [x] Zmniejszenie awatara (`AiAvatar.tsx`) do kompaktowego paska poziomego oraz powiększenie okna kontekstowego czatu (`flex-1 min-h-0`).
+- [x] Usunięcie sztucznego komunikatu powitalnego na starcie rozmowy — czat uruchamia się czysty, a przy awatarze widnieje wyłącznie czytelne oznaczenie aktywnego stylu, np. **`AI Buddy (Friendly)`**.
+- [x] Wdrożenie trybu **Hands-Free (Live)** z regulowanym czasem ciszy przed odpowiedzią AI (**Silence Timeout**: `3s`, `5s`, `8s`, `10s`), aby AI nie przerywało użytkownikowi w połowie zdania.
+- [x] Szuflada szybkiej konfiguracji na ekranie rozmowy (*Konfiguruj*) pozwalająca przełączać poziom CEFR, tryb korekty (`Off`, `Soft`, `Balanced`, `Strict`), przełączniki `Gentle Word Recovery`, `Conversation Memory`, `Language Analysis`, osobowość oraz `Examiner Level`.
+
+### Etap 3: Baza 200 Zwrotów, Daily Practice, My Phrasebook i 40 Scenariuszy
+- [x] **Baza 200 zwrotów (`src/data/phrasesA1.ts` – `phrasesB2.ts`)**: po 50 praktycznych zwrotów na każdy poziom `A1`, `A2`, `B1`, `B2` wraz z przyciskiem synchronizacji w Ustawieniach.
+- [x] **Daily Practice (`DailyPracticeView.tsx`)**: 5-etapowy trening dzienny ze zmniejszoną czcionką zwrotu (`text-[19px] sm:text-[24px]`) oraz zmniejszoną czcionką tłumaczenia (`text-[13px]`) o ok. 5px dla lepszej czytelności na smartfonach.
+- [x] **My Phrasebook (`PhrasebookView.tsx`)**:
+  - Automatyczne filtrowanie zwrotów według aktualnie wybranego poziomu CEFR (`A1`, `A2`, `B1`, `B2`) z opcją przełączenia na `Wszystkie`.
+  - Przycisk **„Już umiem” (`Mastered`)** oraz zaliczenie ćwiczenia wymowy pozostawia zwrot **w tym samym miejscu na liście** i wyraźnie podświetla go na zielono (bez przekreślenia), z przyciskiem **„Powtórz wymowę”** do wielokrotnych powtórek.
+  - Nagrywanie własnego głosu (`MediaRecorder`) podczas ćwiczenia wymowy z przyciskiem **„Odsłuchaj siebie”** oraz pomiarem **Pewności siebie (0–100%)** i rygorem zaliczenia zsynchronizowanym z **Trybem Egzaminatora** w Ustawieniach (`low`: 60%/50%, `medium`: 75%/65%, `high`: 90%/78%).
+- [x] **Scenarios (`ScenariosView.tsx`, `src/utils/storage.ts`)**: 40 scenariuszy konwersacyjnych — dokładnie po 10 scenariuszy dla każdego poziomu `A1`, `A2`, `B1` oraz `B2` (maksymalny poziom B2) z dymkami tłumaczeń kluczowych zwrotów po najechaniu/kliknięciu.
+
+### Etap 4: Raport Sesji (`/sessions/[id]`), Transkrypt, Wymowa i Tryb Egzaminatora (Sprint A, B, C)
+- [x] **Sprint A – Transkrypt rozmowy (`src/components/TranscriptView.tsx`)**:
+  - Pełny zapis wiadomości `user` i `model` w `ReportView.tsx`.
+  - Dokładne podświetlanie błędnych fragmentów (`mistake.original`) bezpośrednio wewnątrz dymków wypowiedzi użytkownika wraz z dymkiem wyjaśnienia po polsku i poprawną wersją (`mistake.correction`).
+  - Filtry kategorii błędów nad transkryptem: `Wszystkie`, `Grammar`, `Collocation`, `Vocabulary`, `Style`.
+- [x] **Sprint B – Sekcja Wymowy i Płynności (`src/services/analysis.ts`, `ReportView.tsx`)**:
+  - Obliczanie **Speaking Rate (WPM – słowa na minutę)** dla każdej wypowiedzi głosowej.
+  - Odczyt **Word-Confidence (`0–100%`)** z silnika Web Speech API.
+  - Automatyczna detekcja **Fluency Markers** (np. *to be honest*, *actually*, *on the other hand*) w wypowiedziach użytkownika.
+  - Jawna nota techniczna w raporcie wyjaśniająca różnicę pomiędzy pomiarem WPM/Confidence w Web Speech API a zewnętrzną analizą fonemową.
+- [x] **Sprint C – Tryb Egzaminatora (`examiner_level`: `low` / `medium` / `high`)**:
+  - Definicja modyfikatorów w `src/services/teachers.ts` oraz progów punktowych i wag błędów w `src/services/analysis.ts` (`EXAMINER_SCORING_CONFIG`).
+  - Możliwość dynamicznego przełączania podglądu skali egzaminatora (`Low` / `Medium` / `High`) bezpośrednio wewnątrz Raportu Sesji.
+
+### Etap 5: Zarządzanie Kluczem API, Modelami Gemini (Primary + Fallback) i Własnym Promptem
+- [x] **Weryfikacja klucza Gemini API na żywo (`SettingsView.tsx`, `/api/verify-key`)**:
+  - Podczas wpisywania klucza pole podświetla się **na zielono** (gdy klucz pasuje i działa) lub **na czerwono** z komunikatem błędu (gdy klucz jest błędny).
+- [x] **Wybór modelu podstawowego i zapasowego (`Primary Model` + `Fallback Model`)**:
+  - Automatyczny mechanizm failover na backendzie (`generateWithModelFallback`): gdy główny model (np. `gemini-2.5-flash`) zwróci błąd lub przekroczy limit, serwer automatycznie ponawia zapytanie na modelu zapasowym (np. `gemini-2.5-pro`).
+  - Przycisk **„Odśwież listę dostępnych modeli”** (`/api/models`) pobierający listę dostępnych modeli Gemini z API Google.
+- [x] **Karta „Osobowość & Prompt dla AI Buddy” (`SettingsView.tsx`)**:
+  - Szybki wybór osobowości (`Friendly`, `Native`, `Patient`, `Business`, `Travel`, `Funny`).
+  - Checkbox *„Korzystaj z ustawionego własnego promptu dla AI Buddy”* oraz pole tekstowe z przyciskiem wklejania wzorca wybranej osobowości.
+  - Automatyczny powrót do standardowego promptu systemowego, gdy pole jest puste lub checkbox odznaczony.
+
+### Etap 6: Architektura Rozdzielonego Silnika Buddy, Gentle Word Recovery i Pamięci
+- [x] **Rozdzielenie silnika rozmowy od analityka językowego**:
+  - `/api/buddy/chat` (`server/buddy/buddy.service.ts`, `server/buddy/buddy.prompt.ts`, `server/prompts/buddy.system.txt`) obsługuje wyłącznie szybką, naturalną rozmowę (*Friend First, Language Companion Second*).
+  - `/api/buddy/analyze` (`server/buddy/buddy.analyst.ts`, `server/prompts/buddy.analyst.txt`) uruchamia się **asynchronicznie dopiero po zakończeniu rozmowy** (gdy `analysisEnabled === true`).
+- [x] **Panel Buddy Settings (`src/components/BuddySettings.tsx`, `src/hooks/useBuddySettings.ts`)**:
+  - Domyślna konfiguracja zapisywana natychmiast w `localStorage` (`fluent-buddy-settings-v1`):
+    - `cefrLevel`: `"A2"`
+    - `correctionMode`: `"soft"`
+    - `wordRecoveryEnabled`: `true`
+    - `memoryEnabled`: `true`
+    - `analysisEnabled`: `true`
+- [x] **Gentle Word Recovery + Słownik 230+ Polskich Słów + Baza 200 Zwrotów (`server/buddy/buddy.word-recovery.ts`)**:
+  - Rozpoznawanie polskich słów wtrąconych w zdania angielskie (zarówno z polskimi znakami, jak i bez nich dzięki `stripPolishDiacritics`).
+  - Połączenie słownika 230+ słów z bazą 200 zwrotów aplikacji (`ALL_PHRASES` z `src/data`).
+  - Automatyczne dodawanie wyłapanych par PL→EN jednocześnie do **My Phrasebook** (jako nowe fiszki do powtórek) oraz do pamięci **`fluent-buddy-memory-v1`** (`wordReplacements` ze śledzeniem częstotliwości `frequency` i stopnia opanowania `mastery`: `new` → `developing` → `familiar`).
+- [x] **Integracja Language Analyst z Raportem Sesji (`ReportView.tsx`)**:
+  - Wyświetlanie w Raporcie Sesji kart: *Co poszło świetnie (`positive_observations`)*, *Gentle Word Recovery PL→EN (`polish_word_replacements`)*, *Warto użyć następnym razem (`useful_expressions`)* oraz *Sugestia poziomu CEFR (`suggested_cefr_adjustments`)*.
+
+### Etap 7: PWA oraz Dokumentacja (`/install.md`, `/README.md`, `/TODO.md`)
+- [x] Konfiguracja Progressive Web App (`vite.config.ts`, `public/icon.svg`, `src/components/PWAInstallButton.tsx` w nagłówku i Ustawieniach).
+- [x] Stworzenie szczegółowej instrukcji instalacji na Web, komputerach, Androidzie i iOS (w tym generowanie pliku `.apk`) w pliku **`/install.md`**.
+- [x] Stworzenie pełnej dokumentacji konfiguracji, zależności między ustawieniami oraz mapy edycji plików kodu w **`/README.md`**.
+
+### Etap 8: Pakiet 5 Usprawnień Konwersacyjnych, Głosowych i Pamięci (Zrealizowane)
+- [x] **1. Aktywne Wyzwanie Scenariusza i Własnego Tematu (`ActiveScenarioContext`)**:
+  - Połączenie przycisków **„Rozpocznij Symulację”** (`ScenariosView.tsx`) oraz **„Practice This Topic with Buddy”** (`CustomTopicsView.tsx`) z widokiem `AiBuddyView.tsx` oraz silnikiem `/api/buddy/chat` (`server/buddy/buddy.prompt.ts` ze zmienną `{{SCENARIO_CONTEXT}}`).
+  - Wyświetlanie nad oknem rozmowy paska **Active Scenario Challenge** z docelowymi zwrotami (`keyPhrases`), które automatycznie odhaczają się na zielono (`✓`), gdy użytkownik użyje ich w rozmowie.
+- [x] **2. Interaktywne Fiszki Głosowe w `My Phrasebook` (`Ćwicz wymowę`)**:
+  - Dodanie na każdej karcie zwrotu w `PhrasebookView.tsx` przycisku **„Ćwicz wymowę”** uruchamiającego `SpeechRecognition` (Web Speech API).
+  - Weryfikacja wymowy na żywo z prezentacją rozpoznanej transkrypcji i wyniku **STT Confidence (%)**, automatyczną inkrementacją `correctUses` (awans statusu fiszki `Practicing` → `Familiar` → `Mastered`) oraz awansem stopnia opanowania słowa (`new` → `developing` → `familiar`) w `fluent-buddy-memory-v1`.
+- [x] **3. Przycisk „💡 Podpowiedź” na żywo podczas rozmowy (`POST /api/buddy/hints`)**:
+  - Dodanie w `AiBuddyView.tsx` przycisku **„💡 Podpowiedź”** generującego 2 naturalne propozycje odpowiedzi po angielsku dopasowane do poziomu CEFR użytkownika wraz z polskim tłumaczeniem, przyciskiem **Odsłuchaj (TTS)** oraz **Użyj (Wyślij)**.
+- [x] **4. Zarządzanie Pamięcią Buddy'ego w Ustawieniach (Edytor Zainteresowań + Eksport/Import JSON)**:
+  - Możliwość ręcznego dodawania (`+ Dodaj`) i usuwania (`×`) tagów zainteresowań (`interests`) bezpośrednio w `BuddySettings.tsx`.
+  - Przyciski **Eksportuj JSON** oraz **Importuj JSON** pozwalające jednym kliknięciem pobrać lub przywrócić pełną kopię zapasową (`BuddySettings`, `BuddyMemory`, `My Phrasebook`, `Custom Topics`, `UserPreferences`).
+- [x] **5. Zapisywanie Zwrotów z Wypowiedzi AI Buddy Jednym Kliknięciem (`+ Phrasebook` / `POST /api/buddy/translate-phrase`)**:
+  - Przycisk **`+ Phrasebook`** pod każdą odpowiedzią AI Buddy w `AiBuddyView.tsx` (obsługujący zaznaczony kursorem fragment tekstu lub całą wypowiedź), który automatycznie tłumaczy zwrot przez Gemini API i zapisuje go jako nową fiszkę w **My Phrasebook**.
+
+### Etap 9: Rozbudowany Katalog Głosów Systemowych i Usprawnienia Wymowy w My Phrasebook (Zrealizowane)
+- [x] **Katalog 10 Profili Lektorów + Przeglądarka Wszystkich Głosów Urządzenia (`src/services/voiceCatalog.ts`, `SettingsView.tsx`)**:
+  - 10 gotowych profili (US, UK, AU, IE, wolny lektor A1–A2) oraz pełna lista głosów systemowych z filtrami regionu, płci i jakości HD/Natural, wyszukiwarką, odsłuchem próbki oraz suwakami prędkości (`speechRate`) i barwy głosu (`speechPitch`) — całkowicie bez limitów API.
+- [x] **My Phrasebook: Stała Pozycja + Zielone Podświetlenie + Nagrywanie Własnego Głosu (`PhrasebookView.tsx`, `App.tsx`)**:
+  - Zaliczone zwroty zostają na swoim miejscu (brak sortowania na koniec listy), podświetlają się na zielono i mają przycisk **„Powtórz wymowę”**.
+  - Podczas ćwiczenia wymowy aplikacja nagrywa głos użytkownika (`MediaRecorder`) z możliwością natychmiastowego odsłuchu (**„Odsłuchaj siebie”**), liczy **Pewność siebie (0–100%)** i stosuje progi zaliczenia zsynchronizowane z ustawieniem `examinerLevel`.
+
+### Etap 10: Optymalizacja Rozmowy Głosowej — Zero Zacinania po 2–3 Turach i Streaming SSE (Zrealizowane)
+- [x] **1. Niskie Opóźnienie Modelu (`thinkingBudget: 0` / `ThinkingLevel.LOW|MINIMAL` + Zwięzły Styl Voice)**:
+  - W `server/buddy/buddy.service.ts` oraz `server.ts` skonfigurowano `buildVoiceModelConfig()`: wyłączenie narzutu thinking na `gemini-2.5-flash` / `gemini-2.5-flash-lite` (`thinkingBudget: 0`, `maxOutputTokens: 280`), `ThinkingLevel.MINIMAL` dla serii `3.1-flash-lite` oraz `ThinkingLevel.LOW` dla `gemini-4-*`. Eliminuje to 10–25 s zawieszenia modelu od 2.–3. tury.
+- [x] **2. Odporny Łańcuch Fallback + Twardy Timeout + Automatyczny Retry**:
+  - Łańcuch modeli: `primaryModel` → `gemini-2.5-flash-lite` → `gemini-3.1-flash-lite` → `fallbackModel`.
+  - Per-attempt timeout (`14s` dla zwykłego żądania, `12s` na pierwszy token i `10s` watchdog pomiędzy chunkami w streamingu) oraz 1× szybki retry (`900ms` backoff) dla błędów `429 / 503`.
+  - Przycisk **„Anuluj”** podczas generowania oraz **„Spróbuj ponownie”** przy błędzie.
+- [x] **3. Naprawa Historii, Blokada Podwójnych Zapytań i Synchronizacja Hands-Free (`AiBuddyView.tsx`)**:
+  - Zastosowanie `messagesRef`, `isLoadingRef`, `isSpeakingRef`, `isHandsFreeRef` i `handleSendRef` (eliminacja *stale closures* po 2–3 turach w trybie głosowym).
+  - Blokada równoczesnych zapytań (`if (isLoadingRef.current) return`), automatyczne odfiltrowywanie komunikatów błędów z historii oraz scalanie powtórzonych ról (`user`/`model`) na backendzie (`buildNormalizedContents`).
+  - Synchronizacja pauzowania i wznawiania mikrofonu Hands-Free z rzeczywistym zdarzeniem `onEnd` syntezatora mowy (z watchdogiem bezpieczeństwa dla przeglądarek mobilnych i 260 ms buforem anty-echo).
+- [x] **4. Okno Kroczące Historii (Rolling Context) i Kompaktowa Pamięć (`server/buddy/buddy.prompt.ts`)**:
+  - Przycinanie historii do ostatnich **10 wiadomości** (5 par rozmowy) po stronie klienta i serwera (oraz podniesienie walidacji limitu historii na serwerze do 100, aby długie rozmowy nigdy nie zwracały `HTTP 400`).
+  - Funkcja `formatCompactMemory()` zastępująca pełny `JSON.stringify(memory)` zwięzłym streszczeniem zainteresowań, bieżących tematów i ostatnich 6 słówek PL→EN.
+- [x] **5. Streaming Odpowiedzi na Żywo (SSE `/api/buddy/chat/stream`) + Kolejka Lektora Zdanie po Zdaniu**:
+  - Nowy endpoint `POST /api/buddy/chat/stream` (`streamBuddyReply`) strumieniujący tekst słowo po słowie do `AiBuddyView.tsx` (`streamMessageToBuddy` w `src/services/buddyApi.ts`).
+  - Funkcja `createStreamingSpeaker()` w `src/services/aiService.ts` rozpoczyna czytanie głosem (TTS) natychmiast po zakończeniu pierwszego zdania w strumieniu, radykalnie skracając czas reakcji głosowej Buddy'ego.
+
+### Etap 11: Audyt Aplikacji — Poprawki Stabilności, Bezpieczeństwa, UX i Wydajności (Zrealizowane)
+- [x] **1. Zachowanie aktywnego czatu AI Buddy przy zmianie zakładek (`App.tsx`, `AiBuddyView.tsx`)**:
+  - Stan bieżącej rozmowy podniesiono do `App.tsx` i powiązano z `sessionStorage` (`fluent_buddy_active_chat`), dzięki czemu przejście do *My Phrasebook* lub *Ustawień* nie kasuje rozmowy. Dodano przycisk **„Nowa”** do ręcznego resetu czatu.
+- [x] **2. Naprawa `DailyPracticeView.tsx` (brak przetasowywania w trakcie sesji + realne sprawdzanie zdania + dyktowanie głosowe)**:
+  - Usunięto błąd restartu 5-krokowej sesji przy aktualizacji `phrases`, wprowadzono tasowanie Fisher-Yates, weryfikację użycia zwrotu w zdaniu użytkownika (`Sprawdź zdanie`), dyktowanie mikrofonem oraz przekazywanie pełnych ustawień głosu (`speechPitch`).
+- [x] **3. Deterministyczny „Zwrot dnia” na Dashboardzie i deduplikacja Phrasebooka (`App.tsx`, `DashboardView.tsx`)**:
+  - Zwrot dnia jest stały w ramach bieżącej daty i wybranego poziomu CEFR, funkcja `handleAddPhrase` blokuje duplikaty, a przycisk na Dashboardzie rozpoznaje, czy zwrot jest już zapisany w słowniku.
+- [x] **4. Prawdziwe tłumaczenie AI w modalu „Dodaj nowy zwrot” i lepsze komunikaty mikrofonu (`PhrasebookView.tsx`)**:
+  - Usunięto zaślepkę `'Tłumaczenie automatyczne wygenerowane przez AI'` — modal ma pole tłumaczenia, opcjonalne zdanie przykładowe oraz przycisk **„Przetłumacz AI”** (z automatycznym tłumaczeniem przy zapisie). Dodano czytelne polskie komunikaty przy błędach mikrofonu na smartfonach.
+- [x] **5. Realne, dynamiczne statystyki Dashboardu (`App.tsx`, `src/types.ts`, `src/utils/storage.ts`)**:
+  - Wyzerowano startowe wartości demonstracyjne, `phrasesMastered` liczone jest na żywo ze stanu `phrases`, minuty dzienne resetują się po północy (`lastActiveDate`), a seria dni (`streakDays`) aktualizuje się automatycznie przy kolejnych dniach aktywności.
+- [x] **6. Utwardzenie Language Analyst (`server/buddy/buddy.analyst.ts`) i serwerowego JSON (`server.ts`)**:
+  - Bezpieczne parsowanie JSON (odporne na bloki markdown), 20-sekundowy timeout, szybki łańcuch modeli fallback (`thinkingBudget: 0`), limit wielkości ładunku `express.json({ limit: '512kb' })` oraz per-IP rate limiting (60 żądań/min) na `/api/*`.
+- [x] **7. Higiena bezpieczeństwa kopii zapasowej JSON i brak zbędnej weryfikacji klucza (`App.tsx`, `SettingsView.tsx`)**:
+  - Eksport JSON (`handleExportBackup`) celowo pomija `apiKey`, a import (`handleImportBackup`) waliduje i przyjmuje tylko dozwolone pola. Zakładka *Ustawienia* nie wywołuje już zbędnego `/api/verify-key` przy każdym otwarciu karty.
+- [x] **8. Lazy-loading drugorzędnych widoków (`App.tsx`)**:
+  - `ScenariosView`, `CustomTopicsView`, `AnalyticsView` oraz `SettingsView` ładowane są leniwie (`React.lazy` + `Suspense`), co przyspiesza start aplikacji na smartfonach.
+
+### Etap 12: Dwujęzyczność (PL / EN), Bezpośredni Dostęp do Raportów, Wykresy, Generator AI Tematów, SRS i Auto-Start Scenariuszy (Zrealizowane)
+- [x] **1. Pełna Dwujęzyczność Interfejsu (`PL` / `EN`) (`src/i18n/translations.ts`, `src/i18n/LanguageContext.tsx`, `Header.tsx`, `SettingsView.tsx`)**:
+  - Typowany słownik tłumaczeń PL/EN z natychmiastowym przełącznikiem **`PL | EN`** w górnym pasku `Header.tsx` oraz w karcie ustawień `SettingsView.tsx` (zapis w `preferences.uiLanguage` oraz eksport/import JSON).
+  - Wszystkie główne ekrany (nawigacja, Dashboard, AI Buddy, Trening dzienny, Scenariusze, Moje Zwroty, Własne Tematy, Raporty i Transkrypt) reagują natychmiast na zmianę języka, podczas gdy treść nauki pozostaje po angielsku.
+- [x] **2. Bezpośredni Dostęp do Raportów + Wykres Postępów + Pętla Ćwiczenia Błędów (`BottomNav.tsx`, `DashboardView.tsx`, `AnalyticsView.tsx`, `ReportView.tsx`)**:
+  - Nowa zakładka **Raporty / Reports** w dolnej nawigacji (`BottomNav.tsx`) oraz karta szybkiego dostępu **Raporty Sesji** na Dashboardzie.
+  - Realny łączny czas rozmów (`sessions.reduce`), interaktywny wykres SVG trendów (**Wynik % / Tempo WPM / Błędy**), usuwanie sesji z 2-stopniowym potwierdzeniem oraz czysty stan pusty.
+  - Przycisk **„+ Dodaj do Zwrotów”** i odsłuch audio przy `useful_expressions` w Raporcie oraz przycisk **„Przećwicz te błędy z AI Buddy”** uruchamiający dedykowany tryb `mistake_drill` w `AiBuddyView.tsx`.
+- [x] **3. Prawdziwy Generator AI dla Własnych Tematów (`POST /api/topics/generate`, `CustomTopicsView.tsx`)**:
+  - Usunięto statyczny szablon i wdrożono serwerowy generator Gemini ze schematem JSON (`responseSchema`), generujący dopasowane do poziomu CEFR zwroty, polskie tłumaczenia, przyciski audio oraz pytania konwersacyjne + 2-stopniowe usuwanie tematów.
+- [x] **4. Scenariusze: Status Ukończenia, Mobilne Tłumaczenia z Audio i Auto-Start Rozmowy (`ScenariosView.tsx`, `AiBuddyView.tsx`)**:
+  - Śledzenie ukończonych scenariuszy (`completedScenarioIds`), mobilna szuflada kliknięcia zwrotu (tłumaczenie + TTS), czysty reset czatu przy starcie scenariusza/tematu/treningu błędów oraz automatyczne powitanie AI Buddy w roli.
+- [x] **5. My Phrasebook: Inteligentne Powtórki SRS, Edycja/Usuwanie i Eksport CSV (`PhrasebookView.tsx`, `src/utils/storage.ts`)**:
+  - System interwałów SRS (`1d → 3d → 7d → 14d → 30d`), kolejka **„Do powtórki dziś”** (z licznikiem na Dashboardzie i w dolnym menu), przełącznik **Poziom / Wszystkie poziomy**, edycja i usuwanie własnych zwrotów oraz eksport CSV (UTF-8 BOM dla Anki) przy zachowaniu stałej kolejności kart i zielonego podświetlenia zaliczonych zwrotów.
+
+### Etap 13: Naprawa Hands-Free, Paczka 450 Nowych Zwrotów (650 łącznie) i Konfigurowalne Progi Rygoru 3 Kolorów (Zrealizowane)
+- [x] **1. Usunięcie nieaktywnego przycisku „Zainstaluj” (`Header.tsx`, `SettingsView.tsx`)**:
+  - Usunięto komponent `PWAInstallButton.tsx` z nagłówka i Ustawień.
+- [x] **2. Naprawa przerywania wypowiedzi AI w trybie Hands-Free (`src/services/aiService.ts`, `src/views/AiBuddyView.tsx`, `server/buddy/buddy.service.ts`)**:
+  - Usunięto wyścig pomiędzy kolejką TTS a wznawianiem mikrofonu (`SpeechRecognition`) oraz podniesiono `maxOutputTokens` do `360`, dzięki czemu AI Buddy zawsze kończy pełną wypowiedź przed ponownym nasłuchem.
+- [x] **3. Paczka 2 – 450 Nowych Naturalnych Zwrotów (`src/data/pack2*.ts`, `src/data/index.ts`, `src/App.tsx`, `PhrasebookView.tsx`)**:
+  - Dodano po **75 codziennych, naturalnych zwrotów** wraz z przykładowym zdaniem, polskim tłumaczeniem i kontekstem do każdej z 6 kategorii (`Everyday`, `Business`, `Travel`, `Social`, `Work`, `Personal`), równomiernie na poziomach `A1–B2` (łącznie **650 unikalnych zwrotów** w bazie i w `Gentle Word Recovery`).
+  - Dodano automatyczne, bezinwazyjne scalanie nowych wbudowanych zwrotów z istniejącym `localStorage` użytkownika bez utraty postępów.
+  - W `PhrasebookView.tsx` dodano pasek filtrowania po kategoriach z licznikami na żywo, wyszukiwanie również w zdaniach przykładowych oraz płynne doczytywanie listy (`+40` / `Pokaż wszystkie`).
+- [x] **4. Zaostrzona Ocena Wymowy + Konfigurowalne Widełki Kolorów (Czerwony / Żółty / Zielony) i Objaśnienie STT (`PhrasebookView.tsx`, `StrictnessThresholdsEditor.tsx`, `SettingsView.tsx`, `src/utils/storage.ts`, `src/types.ts`)**:
+  - Wprowadzono dokładny algorytm dopasowania słów z rozwijaniem skrótów (`I'm` ↔ `I am`), analizą kolejności słów (LCS) i miarą F1 — w trybie **Rygorystyczny (`high`)** wymagane są dokładne słowa i szyk, a zbędne powtórzenia obniżają wynik; wysokie STT nie zawyża już oceny przy błędnych słowach.
+  - Dodano 3-kolorowe podświetlanie kart i banerów wyników: **Zielony** (Zaliczone), **Żółty** (Blisko), **Czerwony** (Do poprawy — domyślnie `<50%` w `low`/`medium`, `<60%` w `high`).
+  - Dodano współdzielony edytor **`StrictnessThresholdsEditor.tsx`** (dostępny po kliknięciu paska rygoru w nagłówku **Moje Zwroty** oraz w **Ustawienia → Tryb Egzaminatora**) pozwalający osobno dla każdego trybu (`low`, `medium`, `high`) ustawiać widełki % dla koloru czerwonego, żółtego i zielonego oraz minimalnej wyraźności mowy **STT (Speech-to-Text)** z możliwością resetu do domyślnych i zapisem w `localStorage` oraz kopii zapasowej JSON.
+- [x] **5. Tryb Aktywnego Przypominania — suwak „Ukryj angielski zwrot” (`PhrasebookView.tsx`)**:
+  - Dodano przełącznik **„Ukryj angielski zwrot”** (zapisywany w `localStorage`), który ukrywa angielski zwrot oraz zdanie przykładowe i eksponuje polskie tłumaczenie, zmuszając do powiedzenia zwrotu po angielsku z pamięci.
+  - Poprawne zaliczenie wymowy na zielono automatycznie odsłania angielską odpowiedź; na każdej karcie dostępny jest także szybki przycisk **„Podgląd” / „Ukryj”**.
+- [x] **6. Klikalne Słowa do Powtórek + Przycisk „Tłumacz” w Rozmowie z AI Buddy (`AiBuddyView.tsx`, `server.ts`, `buddyApi.ts`, `App.tsx`)**:
+  - Każde słowo w dymkach czatu (zarówno AI Buddy, jak i użytkownika) jest klikalne — zaznaczenie jednego lub kilku słów otwiera pasek z odsłuchem i przyciskiem **„Dodaj do powtórek”**, który tłumaczy zaznaczony fragment przez AI i natychmiast dopisuje go do dzisiejszej kolejki SRS (*Moje Zwroty → Do powtórki dziś*).
+  - Na końcu każdej wypowiedzi dodano przycisk **„Tłumacz”** (`POST /api/buddy/translate-message`), który tłumaczy całą wypowiedź na język polski z buforowaniem wyniku i możliwością ukrycia tłumaczenia.
+- [x] **7. `[2026-11-29 04:15]` Czyste Nagrywanie Audio (16 kHz WAV + VAD) + Dwujęzyczna Transkrypcja AI (EN+PL) i Detektor Polskich Słów (`src/services/voiceCapture.ts`, `server.ts`, `src/services/buddyApi.ts`, `server/buddy/buddy.service.ts`, `server/buddy/buddy.word-recovery.ts`, `src/views/AiBuddyView.tsx`)**:
+  - Całkowicie zastąpiono przeglądarkowe `SpeechRecognition` (`en-US`) w czacie AI Buddy czystym nagrywaniem audio przez Web Audio API (`VoiceCaptureSession` — kalibracja szumu tła 320 ms, 380 ms bufor przed startem mowy, żywy 5-słupkowy wskaźnik głośności, detektor ciszy VAD zsynchronizowany z suwakiem `1,0s–6,0s`, limit 30 s i enkoder 16 kHz mono WAV) w trybie **Hands-Free** (z 550 ms ochroną przed echem TTS) oraz pod **przyciskiem mikrofonu** z automatycznym wysyłaniem po transkrypcji.
+  - Usunięto zatruwanie promptu tekstem z przeglądarki w `/api/buddy/transcribe-bilingual` i połączono z równoległym detektorem AI (`detectPolishWordsWithAI`), z wyświetlaniem zielonej karty **„Chodziło Ci o... / Masz na myśli...”** (z TTS) oraz automatycznym zapisem odzyskanych par PL→EN do **Do powtórki dziś**.
+- [x] **8. `[2026-11-29 04:15]` Suwak Konfiguracji Czasu Ciszy (`1,0s – 6,0s` co `0,2s`) (`src/views/AiBuddyView.tsx`, `src/views/SettingsView.tsx`)**:
+  - Zastąpiono sztywne przyciski precyzyjnym suwakiem `1,0s – 6,0s` (skok `0,2s`) widocznym od razu po włączeniu trybu **Hands-Free**, w szufladzie **Konfiguruj** w oknie rozmowy z AI Buddy oraz w zakładce **Ustawienia**.
+
+### Etap 14: Utwardzenie Transkrypcji Audio, Migracja Wycofanych Modeli Gemini i Ochrona Przed Limitem 429 (`2026-11-29`)
+- [x] **1. `[2026-11-29 04:22]` Ochrona przed halucynacjami na ciszy w transkrypcji audio (`server.ts`, `src/services/buddyApi.ts`)**:
+  - Dodano szybką bramkę energetyczną PCM po stronie serwera (`isLikelySilentWav`) odrzucającą czystą ciszę w `<1 ms` bez wywoływania AI.
+  - Usunięto przykładowe zdania z promptu transkrypcji (które mogły wywoływać halucynacje tekstu na cichych nagraniach), ustawiono `temperature: 0.0` oraz wydłużono timeout klienta w `transcribeBilingualAudio` do `22 s`.
+- [x] **2. `[2026-11-29 05:05]` Migracja wycofanych modeli Gemini 2.5 / `gemini-3.5-transcribe` i naprawa timeoutu `WordRecoveryAI` (`server.ts`, `server/buddy/buddy.service.ts`, `server/buddy/buddy.word-recovery.ts`, `server/buddy/buddy.analyst.ts`, `src/services/aiService.ts`, `src/App.tsx`, `src/views/AiBuddyView.tsx`)**:
+  - Usunięto wycofane modele `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro` oraz niedostępny w API v1 `gemini-3.5-transcribe` z łańcuchów zapytań i domyślnych list modeli.
+  - Dodano automatyczną migrację zapisanych w `localStorage` preferencji użytkownika (przekierowanie starych modeli `gemini-2.5*`, `gemini-2.0*`, `gemini-1.5*`) oraz odfiltrowano wycofane i nieczatowe modele (`image`, `tts`, `live`, `transcribe`, `omni`) z `/api/models`.
+  - W `WordRecoveryAI` (`detectPolishWordsWithAI`) przełączono `gemini-3.1-flash-lite` z `ThinkingLevel.LOW` na najszybszy tryb **`ThinkingLevel.MINIMAL`** i wydłużono timeout z `5,5 s` do `9 s`, eliminując błędy przekroczenia czasu.
+- [x] **3. `[2026-11-29 05:38]` Wspólny rejestr limitów i natychmiastowy failover przy 429 (`server/buddy/model-quota.ts`, `server.ts`, `server/buddy/buddy.service.ts`, `server/buddy/buddy.word-recovery.ts`, `server/buddy/buddy.analyst.ts`, `src/utils/storage.ts`, `src/services/aiService.ts`)**:
+  - Utworzono współdzielony moduł `server/buddy/model-quota.ts` śledzący wyczerpane dzienne limity (`429 RESOURCE_EXHAUSTED` / `PerDay` — 30 min cooldown, krótkie `429` — 60 s, `404` — 30 min) dla każdego klucza API.
+  - Wyłączono bezcelowe ponawianie (`attempt 2/2`) tego samego modelu po błędzie 429 — serwer natychmiast przełącza zapytanie na kolejny zdrowy model w rozszerzonym łańcuchu: **`gemini-3.1-flash-lite` → `gemini-3.8-flash` → `gemini-3.5-flash-lite` → `gemini-4-hydrogen`**.
+  - Zmieniono domyślny model podstawowy na `gemini-3.1-flash-lite` i zapasowy na `gemini-3.8-flash`, aby uniknąć wyczerpania darmowego limitu 20 zapytań/dzień na `gemini-4-hydrogen`.
+- [x] **4. `[2026-11-29 06:29]` Uporządkowanie paska górnego AI Buddy (`src/views/AiBuddyView.tsx`, `src/i18n/translations.ts`)**:
+  - Zachowano minimalistyczny układ paska czatu AI Buddy z przyciskiem z ikonką kosza **„Nowa”** do szybkiego czyszczenia okna i rozpoczęcia nowej rozmowy (cofnięto testowo dodaną osobną ikonę „Koniec rozmowy” na życzenie użytkownika).
+- [x] **5. `[2026-11-30 01:40]` Pełny Audyt i Naprawa Wszystkich Funkcji, Duplikacji oraz Luk Stanu (`server/buddy/model-quota.ts`, `server.ts`, `server/buddy/buddy.service.ts`, `server/buddy/buddy.analyst.ts`, `src/App.tsx`, `src/types.ts`, `src/data/index.ts`, `src/services/*`, `src/views/*`, `src/components/ReportView.tsx`)**:
+  - **Konsolidacja backendu Gemini (`server/buddy/model-quota.ts`)**: Zcentralizowano `normalizeGeminiModel`, `RETIRED_MODEL_MAP`, `DEFAULT_GEMINI_MODELS`, `isSupportedChatModel`, `createGeminiClient`, `sanitizeModelConfig`, `safeParseJson` oraz `withTimeout` w jednym module. Usunięto 4-krotne powtórzenia w `server.ts`, `buddy.service.ts` i `buddy.analyst.ts`.
+  - **Rejestr limitów 429 w `generateWithFallback` i ujednolicone filtrowanie modeli**: Naprawiono przekazywanie `effectiveApiKey` do wszystkich wywołań `generateWithFallback` (`/api/buddy/hints`, `/api/buddy/translate-phrase`, `/api/buddy/translate-message`) oraz zunifikowano filtr modeli w `/api/verify-key` i `/api/models` (`isSupportedChatModel`, odfiltrowanie `nano-banana` i wycofanych serii `2.5 / 2.0 / 1.5`).
+  - **Usunięcie martwego kodu (Dead Code Removal)**: Usunięto nieużywane endpointy `POST /api/chat` i `POST /api/analyze-session` z `server.ts` oraz martwe funkcje `sendBuddyMessage`, `analyzeSessionWithAI`, `buildTeacherSystemPrompt` i `sendMessageToBuddy`.
+  - **Wsparcie poziomów `C1` i `C2` w Phrasebooku, SRS i Treningu Dziennym (`src/data/index.ts`, `App.tsx`, `PhrasebookView.tsx`, `DailyPracticeView.tsx`)**: Dodano `matchesActivePhraseLevel(phrase, activeLevel)` — użytkownicy na poziomie `C1` lub `C2` widzą zarówno własne zwroty `C1/C2`, jak i bazę `B2`, zamiast tracić swoje fiszki po zmianie poziomu.
+  - **Naprawa synchronizacji stanu w `App.tsx`, `SettingsView.tsx` i `DailyPracticeView.tsx`**:
+    - Przycisk *„Synchronizuj bazę zwrotów”* w Ustawieniach połączono ze stanem Reacta (`onSyncPhrases={handleSyncBuiltInPhrases}`), dzięki czemu dogrywa brakujące zwroty bez nadpisywania postępów SRS.
+    - W `DailyPracticeView.tsx` zaliczenie zdania z docelowym zwrotem wywołuje teraz `onPracticePhraseSuccess` (awans SRS `correctUses` / `nextReviewAt` i `BuddyMemory`), a po zakończeniu treningu przekazywany jest rzeczywisty czas sesji w minutach.
+    - Dodano pełną obsługę `correctionIntensity: 'off'` (1:1 z `buddySettings.correctionMode === 'off'`) oraz synchronizację `fluent_buddy_api_key`.
+    - Ujednolicono zapisywanie duplikatów zwrotów (`handleAddPhrase`, `handleSavePhraseFromChat`, `handleSavePhraseFromReport`) — ponowne dodanie istniejącego zwrotu ustawia `nextReviewAt` na dzisiaj (*Do powtórki dziś*).
+    - Rozszerzono Eksport i Import kopii zapasowej JSON (`version: 3`) o pełną historię raportów sesji (`sessions`) oraz statystyki (`stats`).
+  - **Optymalizacja `VoiceCaptureSession` i rzetelne metryki mowy (`src/services/voiceCapture.ts`, `AiBuddyView.tsx`, `src/services/analysis.ts`, `ReportView.tsx`)**:
+    - Przed zakodowaniem pliku WAV odcinany jest nadmiarowy ogon ciszy (`>500 ms` po końcu mowy), co zmniejsza rozmiar payloadu audio i zapobiega zaniżaniu WPM przy dużym suwaku ciszy (np. 4–6 s).
+    - Usunięto sztuczne przypisywanie `speechConfidence: 0.91` i `wpm` do wiadomości pisanych na klawiaturze; dla nagrań głosowych pewność wyliczana jest z rzeczywistego stosunku sygnału do szumu (SNR `0.72–0.98`), a `AiBuddyView` korzysta z pełnego 22-sekundowego timeoutu transkrypcji i zawsze odblokowuje Hands-Free po wczesnym wyjściu.
+- [x] **6. `[2026-12-01 01:45]` Pakiet Plików Identyfikacji Aplikacji i Instrukcji dla Claude AI (`CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `TODO.md`)**:
+  - Utworzono plik **`/CLAUDE.md`** z protokołem szybkiego wznowienia pracy po zaniku historii rozmowy, listą nienaruszalnych reguł architektonicznych (CRITICAL INVARIANTS), pełnym drzewem plików, opisem przepływu danych oraz instrukcjami krok po kroku (Playbooks) wdrażania nowych funkcji dla Claude AI i innych asystentów kodujących.
+  - Utworzono plik **`/PROJECT_IDENTITY.md`** zawierający pełną metryczkę techniczną aplikacji, kompletne drzewo wszystkich 53 plików, katalog wszystkich 10 endpointów REST/SSE, specyfikację każdego pliku i funkcji na backendzie i frontendzie, schemat kluczy `localStorage` / `sessionStorage`, wzory algorytmów (VAD 16 kHz WAV, SRS, 3-kolorowa ocena wymowy F1+LCS, skala egzaminatora) oraz plan rozwoju kolejnych etapów.
+
+### Etap 15: Wdrożenie 5 Filarów Rozbudowy — Groq LPU „Voice Turbo” + Hybryda Gemini, Mikro-Drille „Say It Right”, Tryb Shadowing WPM, Symulator Egzaminu Ustnego na Czas i Radar Bogactwa Słownictwa CEFR (`2026-12-01 03:10`)
+- [x] **1. `[2026-12-01 03:10]` Filar 1 — Ultraszybki Silnik Głosowy Groq LPU („Voice Turbo”) & Hybryda Gemini↔Groq (`server/buddy/groq.service.ts`, `server.ts`, `server/buddy/buddy.service.ts`, `server/buddy/buddy.word-recovery.ts`, `server/buddy/buddy.analyst.ts`, `src/services/buddyApi.ts`, `src/services/aiService.ts`, `src/views/SettingsView.tsx`, `src/views/AiBuddyView.tsx`, `src/App.tsx`)**:
+  - Utworzono moduł `server/buddy/groq.service.ts` integrujący darmowy klucz **Groq API Key (`gsk_...`)** z trzema warstwami konwersacji głosowej:
+    - **Dwujęzyczny Speech-to-Text (`whisper-large-v3-turbo`)**: transkrypcja nagrań 16 kHz WAV (EN + PL) w ~150 ms z kontrolą `no_speech_prob > 0.78` oraz filtrem halucynacji napisów (`SUBTITLE_HALLUCINATION_PATTERNS`).
+    - **Strumieniowanie odpowiedzi SSE (`llama-3.3-70b-versatile` / `llama-3.1-8b-instant`)**: generowanie odpowiedzi w `/api/buddy/chat/stream` z czasem pierwszego tokenu ~200–250 ms oraz ultraszybka detekcja polskich słów PL→EN (`detectPolishWordsWithAI` na `llama-3.1-8b-instant` w ~120 ms).
+    - **Dwukierunkowy Failover Hybrydowy (`aiProvider: 'auto' | 'groq' | 'gemini'`)**: gdy aktywny jest tryb `Auto (Hybryda Groq + Gemini)`, rozmowa głosowa priorytetowo używa Groq LPU, a w razie błędu lub braku klucza płynnie przełącza się na Google Gemini (`gemini-3.1-flash-lite` / `gemini-3.8-flash`). Odwrotnie, gdy Google Gemini napotka błąd `429 RESOURCE_EXHAUSTED`, serwer automatycznie ratuje zapytanie przez Groq LPU we wszystkich endpointach (`/api/buddy/chat/stream`, `/api/buddy/chat`, `/api/buddy/transcribe-bilingual`, `/api/buddy/hints`, `/api/buddy/translate-phrase`, `/api/buddy/translate-message`, `/api/buddy/analyze`, `/api/topics/generate`).
+  - Dodano 2 nowe endpointy backendowe: `POST /api/verify-groq-key` oraz `GET|POST /api/groq/models`.
+  - W `SettingsView.tsx` dodano kartę **„Silnik Rozmowy Voice: Groq LPU Turbo & Hybryda Gemini”** z przełącznikiem trybu (`Auto Hybrid` / `Tylko Groq LPU` / `Tylko Google Gemini`), polem klucza `gsk_...` weryfikowanym na żywo (zielona/czerwona ramka), wyborem modelu Groq oraz wskaźnikiem statusu `whisper-large-v3-turbo`.
+  - W `AiBuddyView.tsx` dodano odznakę **`⚡ Groq LPU Turbo`** przy awatarze oraz szybki przełącznik silnika AI w szufladzie *Konfiguruj*. Klucz `groqApiKey` jest wykluczony z eksportu kopii zapasowej JSON (`handleExportBackup`) na równi z `apiKey`.
+- [x] **2. `[2026-12-01 03:10]` Filar 2 — Natychmiastowe Mikro-Drille Głosowe „Say It Right” (`🎙️ Powtórz`) oraz Personal Memory Power Drill (`src/views/AiBuddyView.tsx`, `src/views/DailyPracticeView.tsx`, `src/App.tsx`)**:
+  - Na zielonej karcie **„Chodziło Ci o...”** w oknie czatu `AiBuddyView.tsx` przy każdym odzyskanym polskim słowie (`polishWord → englishWord`) dodano interaktywny przycisk **„🎙️ Powtórz”** (*Say It Right Micro-Drill*). Kliknięcie otwiera mikrofon na 4,5 s, sprawdza wymowę angielskiego odpowiednika (`evaluateMicroDrillMatch`), wyświetla procent dokładności (`✓ Powtórzone! 95%`) i automatycznie zalicza słowo w systemie SRS (`onPracticePhraseSuccess`).
+  - W `DailyPracticeView.tsx` w krokach budowania własnych zdań dodano niebieską kartę **„Power Drill z Twoich rozmów z AI Buddy”**, prezentującą osobiste słowa PL→EN użytkownika (`buddyMemory.wordReplacements`) oraz jego powtarzające się błędy gramatyczne (`buddyMemory.recurringMistakes`) do aktywnego wykorzystania w zdaniu.
+- [x] **3. `[2026-12-01 03:10]` Filar 3 — Tryb „🎧 Shadowing” (Trening Rytmu, Akcentu Zdaniowego i Tempa WPM) w `Moje Zwroty` (`src/views/PhrasebookView.tsx`)**:
+  - Na każdej karcie zwrotu w `PhrasebookView.tsx` obok przycisku *„Ćwicz wymowę”* dodano fioletowy przycisk **„🎧 Shadowing”**.
+  - Kliknięcie najpierw odtwarza wzorzec lektora TTS, a po jego zakończeniu automatycznie otwiera mikrofon, mierzy czas trwania wypowiedzi użytkownika i rysuje wizualny pasek **„Shadowing — Rytm i Tempo WPM”** porównujący tempo użytkownika (`Twój rytm: X WPM`) z wzorcowym tempem native speakera (`Cel Native: ~125 WPM`) oraz procentem zgodności rytmu (`0–100%`).
+- [x] **4. `[2026-12-01 03:10]` Filar 4 — Symulator Egzaminu Ustnego i Rekrutacji na Czas (IELTS / FCE / Job Interview STAR) + 4-Kryteriowy Arkusz IELTS Band 4.0–9.0 (`src/views/ScenariosView.tsx`, `src/views/AiBuddyView.tsx`, `src/services/analysis.ts`, `src/components/ReportView.tsx`, `src/types/buddy.ts`, `server/buddy/buddy.types.ts`)**:
+  - W `ScenariosView.tsx` dodano sekcję **„Symulator Egzaminu Ustnego i Rekrutacji na Czas”** z 3 egzaminami:
+    1. **IELTS Speaking Part 2 & 3 (Cue Card — 3:00 min)**
+    2. **Cambridge B2 First (FCE) — Speaking (2:30 min)**
+    3. **International Job Interview — STAR Method (4:00 min)**
+  - W `AiBuddyView.tsx` po uruchomieniu symulacji egzaminu (`activeScenario.mode === 'exam_simulation'`) wyświetla się żywy licznik odliczający czas (`⏱ MM:SS` z przyciskiem Pauza/Wznów i czerwonym alarmem `<30s`) oraz oficjalna karta egzaminacyjna (**Cue Card**) z punktami do omówienia.
+  - W `ReportView.tsx` oraz `src/services/analysis.ts` (`analyzeLexicalAndExamProfile`) dodano **Arkusz Oceny Egzaminacyjnej (IELTS Band 4.0–9.0 & CEFR — 4 kryteria)**: *Fluency & Coherence*, *Lexical Resource*, *Grammatical Range & Accuracy* oraz *Pronunciation & Intelligibility*.
+- [x] **5. `[2026-12-01 03:10]` Filar 5 — Radar Bogactwa Słownictwa CEFR (`A1`→`B2+`) i Detektor Nadużywanych Prostych Słów A1 (`src/services/analysis.ts`, `src/components/ReportView.tsx`)**:
+  - W `src/services/analysis.ts` dodano analizator leksykalny klasyfikujący każde słowo wypowiedziane przez użytkownika w sesji do poziomów **`A1`**, **`A2`**, **`B1`**, **`B2+`** oraz obliczający współczynnik różnorodności słownictwa (**Lexical Diversity %**).
+  - W `ReportView.tsx` dodano wizualny pasek i 4 karty **Radaru Bogactwa Słownictwa (CEFR Vocabulary Radar A1 → B2+)** oraz sekcję **„Nadużywane proste słowa A1 → Zamienniki B1/B2”** (wykrywającą nadużywanie słów takich jak *good, bad, very, big, important, happy, think, like, thing, problem, many, hard*) z odsłuchem TTS i przyciskiem **`+ Zwroty`** do natychmiastowego dodania zaawansowanego synonimu do *Moich Zwrotów*.
+
+### Etap 16: Kafelek „Wygląd, Motywy („Skórki”) i Pełna Personalizacja” w Ustawieniach (`2026-12-01 04:28`)
+- [x] **1. `[2026-12-01 04:28]` Silnik Wyglądu i Zmiennych CSS (`src/types.ts`, `src/utils/appearance.ts`, `src/index.css`, `src/App.tsx`)**:
+  - Dodano pełny obiekt konfiguracyjny `AppearanceConfig` w `UserPreferences` zapisywany w `localStorage` oraz objęty eksportem/importem kopii zapasowej JSON.
+  - Utworzono `src/utils/appearance.ts` z funkcją `applyAppearanceToDocument()`, która w czasie rzeczywistym nadpisuje paletę kolorów Tailwind CSS v4 (`--color-indigo-50` do `--color-indigo-950`), zmienne rozmiarów czcionek (`--fb-english-size`, `--fb-translation-size`, `--fb-example-size`, `--fb-chat-size`), kolory tła (`--fb-app-bg`, `--fb-card-bg`), indywidualne kolory tekstów oraz atrybuty `data-menu-size`, `data-button-size`, `data-border-radius`, `data-card-density`, `data-font-family`, `data-reduced-motion`.
+- [x] **2. `[2026-12-01 04:28]` Kafelek Studio Wyglądu z Podglądem na Żywo (`src/components/AppearanceSettingsCard.tsx`, `src/views/SettingsView.tsx`)**:
+  - Interaktywny **Podgląd na żywo (Live Preview)** fiszki i dymków czatu reagujący natychmiast na zmianę każdego suwaka i koloru + przycisk **„Domyślny wygląd”**.
+  - **1. Skórki (Themes)**: 7 gotowych motywów (*Klasyczny Indygo*, *Szmaragdowy Las*, *Głębia Oceanu*, *Bursztynowy Zachód*, *Koralowa Róża*, *Królewski Fiolet*, *Cyberpunk Cyjan*) + *Własna Skórka (Custom)* + szybki przełącznik *Tryb Jasny / Ciemny*.
+  - **2. Własne Kolory (Individual Color Pickers + przycisk Auto)**: osobny wybór koloru RGB/HEX dla głównego akcentu i przycisków, angielskich słów i zwrotów, polskich tłumaczeń, zdań przykładowych, dymków wiadomości użytkownika w czacie, tła całej aplikacji oraz tła kart/kafelków.
+  - **3. Rozmiar Czcionek i Typografia**: niezależne suwaki `px` dla angielskich słów i zwrotów (`14–32px`), polskich tłumaczeń (`11–24px`), przykładów i kontekstu (`11–22px`), czatu AI Buddy (`12–24px`), ogólnej skali interfejsu (`85–115%`) oraz wybór kroju czcionki (*Inter UI*, *Systemowa*, *Klasyczna Serif*, *JetBrains Mono*, *Czytelna / Dyslexic*).
+  - **4. Rozmiar Menu i Przycisków**: wybór rozmiaru paska menu górnego i dolnego (*Kompaktowe* / *Standardowe* / *Duże*), włącznik podpisów tekstowych pod ikonami w dolnym menu, konfigurator widocznych zakładek dolnego paska (możliwość ukrycia zakładek lub przypięcia *Treningu Dziennego* i *Własnych Tematów AI* bezpośrednio do dolnego menu!), rozmiar przycisków (*Kompaktowe* / *Standardowe* / *Duże*), kształt rogów (*Ostre* / *Zaokrąglone* / *Kapsułki Pill*) oraz gęstość upakowania kart (*Kompaktowe* / *Standardowe* / *Przestronne*).
+  - **5. Wyświetlanie / Ukrywanie Modułów Aplikacji**: 15 przełączników widoczności pozwalających ukryć lub przywrócić m.in. *Symulator Egzaminu Ustnego (IELTS / FCE / Rekrutacja)* (dodatkowo przycisk *Ukryj / Pokaż* bezpośrednio na karcie symulatora w zakładce *Scenariusze*), *Kartę Zwrotu Dnia*, *Kafelki Statystyk*, *Szybkie Akcje*, *Pasek SRS*, *Awatar AI Buddy*, *Pasek Wyzwań Scenariusza*, *Kartę „Chodziło Ci o...”*, *Przycisk Shadowing*, *Przycisk Ćwicz wymowę*, *Zdania przykładowe na fiszkach*, *Power Drill w Treningu*, *Arkusz IELTS Band*, *Radar Słownictwa CEFR* oraz włączyć *Redukcję animacji*.
+
+### Etap 17: Tryb „⚡ Fast-Talk” — Trening Refleksu Głosowego na Czas + Raport AI (`2026-12-01 04:55`)
+- [x] **1. `[2026-12-01 04:55]` Komponent `FastTalkChallenge.tsx` + Szybki Start z Dashboardu, Moich Zwrotów i Treningu (`src/components/FastTalkChallenge.tsx`, `src/views/DailyPracticeView.tsx`, `src/views/DashboardView.tsx`, `src/views/PhrasebookView.tsx`, `src/App.tsx`)**:
+  - Wybór liczby losowanych zwrotów w serii: **`5`, `10`, `15` lub `20` zwrotów**.
+  - Wybór limitu czasu na każdy zwrot: **`3s (Turbo)`, `5s (Standard)` lub `10s (Spokojny)`** z płynnym paskiem odliczającym co `50 ms`, odliczaniem startowym `3-2-1 GO!`, sygnałami dźwiękowymi Web Audio oraz opcją **Auto-przejścia** od razu po poprawnej wypowiedzi przed upływem czasu.
+  - **3 Tryby Wyzwania (Usprawnienie idei)**:
+    1. **`🇵🇱 → 🇬🇧 Polskie znaczenie → Powiedz po angielsku (Refleks Tłumacza)`** — widzisz polskie tłumaczenie i kontekst, musisz powiedzieć zwrot po angielsku (AI zalicza także naturalne synonimy!).
+    2. **`🇬🇧 → 🇬🇧 Angielski zwrot → Szybka wymowa na czas`** — trening płynności i dykcji bez zawahania.
+    3. **`🧩 Podpowiedź pierwszych liter (Memory Reflex)`** — polskie znaczenie + pierwsze litery angielskich słów (`L___ t____ b___`).
+  - **Wybór puli zwrotów**: *Poziom aktywny CEFR*, *Tylko nieopanowane (SRS)* lub *Wszystkie poziomy A1–B2*.
+  - **Ciągły nasłuch mikrofonu (`continuous = true`)**: mikrofon nie wyłącza się między kartami 3-sekundowymi, dzięki czemu nie ma opóźnienia przy zmianie zwrotu.
+- [x] **2. `[2026-12-01 04:55]` Endpoint Oceny AI `/api/buddy/fast-talk-evaluate` i Szczegółowy Raport Końcowy (`server.ts`, `src/services/buddyApi.ts`)**:
+  - Hybrydowy silnik oceny AI (**Groq LPU / Google Gemini**) analizujący wszystkie zwroty z serii: przyznaje **Wynik ogólny (`0–100%`)**, **Klasę Refleksu (`A+` / `A` / `B` / `C`)**, **Średni czas reakcji (`X.Xs`)**, **Najlepszą serię z rzędu (`Streak 🔥`)**, spersonalizowane podsumowanie trenera, mocne strony, obszary do poprawy oraz ocenę każdego zwrotu (w tym zaliczenie naturalnych synonimów!).
+  - Przycisk **„🔄 Powtórz tylko pominięte / błędne”** pozwala jednym kliknięciem uruchomić dogrywkę wyłącznie z tymi zwrotami, na które zabrakło czasu.
+
+### Etap 18: Mikrofon Włączony na Stałe (Always-On Mic) & Research i Rozbudowa Bazy do 890 Zwrotów (`2026-12-02 01:08`)
+- [x] **1. `[2026-12-02 00:45]` Mikrofon włączony na stałe (Always-On Mic — bez konieczności klikania w mikrofon) (`src/components/FastTalkChallenge.tsx`, `src/views/DailyPracticeView.tsx`, `src/views/AiBuddyView.tsx`)**:
+  - W **`FastTalkChallenge.tsx`** dodano przełącznik **„Mikrofon włączony na stałe (bez klikania)”** (domyślnie aktywny `ON`, zapisywany w `localStorage` pod kluczem `'fluent_buddy_always_on_mic_v1'`).
+  - Mikrofon oraz strumień Web Audio z żywym 5-słupkowym wskaźnikiem głośności uruchamiają się synchronicznie już w momencie kliknięcia **„Rozpocznij Fast-Talk!”**, a watchdog (co `650 ms`) i bufor przenoszenia transkrypcji (`carriedCardSpokenRef`) gwarantują ciągły nasłuch przez wszystkie karty 3s / 5s / 10s bez ani jednego kliknięcia w ikonę mikrofonu.
+  - W **`DailyPracticeView.tsx`** (Krok 2 — *Praktyka w zdaniu*) dodano przycisk **„Mikrofon na stałe: WŁ. / WYŁ.”**, który automatycznie utrzymuje ciągły nasłuch przy przechodzeniu między kolejnymi zwrotami.
+  - W **`AiBuddyView.tsx`** tuż obok głównej ikony mikrofonu w dolnym pasku dodano bezpośredni przycisk **„Mikrofon na stałe” (`isHandsFree`)**, umożliwiający błyskawiczne włączenie ciągłej rozmowy bez szukania przełącznika w górnym pasku.
+- [x] **2. `[2026-12-02 01:08]` Research i rozbudowa bazy o 240 nowych, wysoko-frekwencyjnych zwrotów (łącznie 890 zwrotów w 6 kategoriach) (`src/data/pack2Everyday.ts`, `src/data/pack2Business.ts`, `src/data/pack2Travel.ts`, `src/data/pack2Social.ts`, `src/data/pack2Work.ts`, `src/data/pack2Personal.ts`)**:
+  - Przeprowadzono research najczęściej używanych współczesnych zwrotów konwersacyjnych (Oxford 5000, Cambridge Spoken Corpus, Business & Remote Work English, Travel & Hospitality, Social Small Talk, Emotional & Personal Expression) i dodano **po 40 nowych zwrotów do każdej z 6 kategorii** (dokładnie po 10 na poziom `A1`, `A2`, `B1`, `B2` w każdej kategorii — łącznie **+240 nowych zwrotów** z naturalnym polskim tłumaczeniem, zdaniem przykładowym i kontekstem użycia):
+    - **`Everyday` (`pack2Everyday.ts`, `p2_ev_76`–`p2_ev_115`)**: 187 zwrotów łącznie (zakupy, reklamacje, lekarz/apteka, usterki domowe, pogoda, idiomy codzienne i organizacja dnia).
+    - **`Business` (`pack2Business.ts`, `p2_biz_76`–`p2_biz_115`)**: 158 zwrotów łącznie (negocjacje, budżet i ROI, prezentacje danych, zarządzanie ryzykiem, feedback dla klienta i strategia).
+    - **`Travel` (`pack2Travel.ts`, `p2_tr_76`–`p2_tr_115`)**: 128 zwrotów łącznie (opóźnienia i przesiadki na lotnisku, zagubiony bagaż, wynajem auta i ubezpieczenie, alergie pokarmowe w restauracji, sytuacje awaryjne i zwiedzanie poza szlakiem).
+    - **`Social` (`pack2Social.ts`, `p2_soc_76`–`p2_soc_115`)**: 145 zwrotów łącznie (podtrzymywanie rozmowy, empatia i wsparcie, kulturalne odmawianie, humor, łagodzenie nieporozumień i rekomendacje kulturalne).
+    - **`Work` (`pack2Work.ts`, `p2_wk_76`–`p2_wk_115`)**: 142 zwroty łącznie (spotkania zdalne i problemy z audio/ekranem, stand-upy Agile, priorytetyzacja zadań, przekazywanie obowiązków przed urlopem, code/project review i zapobieganie wypaleniu).
+    - **`Personal` (`pack2Personal.ts`, `p2_per_76`–`p2_per_115`)**: 130 zwrotów łącznie (emocje i uważność, nawyki i dyscyplina, zdrowie i sen, finanse osobiste, rozwój osobisty, stawianie granic i refleksje życiowe).
+  - Mechanizm auto-scalania w `src/App.tsx` automatycznie dogrywa wszystkie 240 nowych zwrotów do istniejącego `localStorage` użytkownika bez naruszania wypracowanych postępów SRS i statusów `Mastered`.
+
+### Etap 19: Punkt Przywracania (Backup Archiwum z Datą i Godziną) & Wdrożenie 6 Filarów Szybkiego Przyswajania Mowy przy Minimalnym Wysiłku z Przełącznikami ON/OFF w Ustawieniach (`2026-12-02 02:02`)
+- [x] **0. `[2026-12-02 01:38]` Pełny Backup Aplikacji z Datą i Godziną (`/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`, `/BACKUP_2026-12-02_01-38.md`)**:
+  - Przed wprowadzeniem zmian utworzono kompletne archiwum kodu źródłowego `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` (`1.9 MB`, z wyłączeniem `node_modules` i `dist`) oraz plik instrukcji `/BACKUP_2026-12-02_01-38.md` pozwalający jednym poleceniem (`tar -xzf backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`) przywrócić poprzednią wersję aplikacji.
+- [x] **1. `[2026-12-02 02:02]` Filar 1 (`enablePillar1AudioCoach`) — Tryb „🎧 Słuchawki w Kieszeni” (Hands-Free Audio Coach — Styl Pimsleur) (`src/components/HandsFreeAudioCoachModal.tsx`, `src/views/DashboardView.tsx`, `src/views/DailyPracticeView.tsx`, `src/views/PhrasebookView.tsx`, `src/App.tsx`)**:
+  - Pełny trening głosowy bez konieczności patrzenia w ekran (na spacerze, w aucie, w kuchni):
+    1. **Krok 1 (Pytanie PL):** Lektor TTS (`pl-PL`) czyta polskie znaczenie: *„Jak powiesz po angielsku: [polskie tłumaczenie]?”*.
+    2. **Krok 2 (Pauza na odpowiedź użytkownika z ciągłym mikrofonem):** Sygnał dźwiękowy Web Audio + odliczanie (`3s` / `4s` / `6s`) + ciągły nasłuch mikrofonu (`SpeechRecognition`) weryfikujący odpowiedź użytkownika w tle.
+    3. **Krok 3 (Wzorzec Native Speakera EN):** Lektor angielski (`en-US` / `en-GB`) czyta poprawny zwrot angielski (oraz opcjonalnie zdanie przykładowe).
+    4. **Krok 4 (3-sekundowe Echo Powtórzeniowe):** Okno 3 sekund na głośne powtórzenie zwrotu za lektorem i automatyczne przejście do kolejnej karty (pula `5`, `10`, `15` lub `20` zwrotów).
+  - Dostępny jednym kliknięciem z **Dashboardu**, **Moich Zwrotów** oraz zakładki **Trening Dzienny**.
+- [x] **2. `[2026-12-02 02:02]` Filar 2 (`enablePillar2PatternDrill`) — Metoda „🧩 Klocków Lego — 3 Warianty” (Pattern Chunking — Styl Glossika / Speak.com) (`src/utils/lowFrictionEngine.ts`, `src/components/PhraseLowFrictionDrawer.tsx`, `src/views/PhrasebookView.tsx`, `src/views/DailyPracticeView.tsx`, `src/views/DashboardView.tsx`)**:
+  - Na każdej karcie zwrotu (w *Moich Zwrotach*, *Treningu Dziennym* oraz na karcie *Zwrotu Dnia* na Dashboardzie) dodano rozwijaną szufladę **„🧩 3 Warianty (Klocki Lego)”**.
+  - Silnik `getPatternVariantsForPhrase()` automatycznie wyodrębnia rdzeń zwrotu (**Core Pattern**) i generuje 3 krótkie warianty podstawieniowe (Wariant 1 — Twierdzenie / Teraźniejszość, Wariant 2 — Inny podmiot / Przeszłość lub Przyszłość, Wariant 3 — Pytanie konwersacyjne) z odsłuchem TTS, przyciskiem mikrofonu **„Powiedz”** (`SpeechRecognition` z oceną dokładności `%`) oraz przyciskiem **„✨ Wzbogać przez AI”**.
+- [x] **3. `[2026-12-02 02:02]` Filar 3 (`enablePillar3IntraSessionRecall`) — Algorytm „🔄 Pętla 5-25-120” (Ultra-Short Intra-Session Spaced Recall) (`src/components/FastTalkChallenge.tsx`, `src/components/HandsFreeAudioCoachModal.tsx`)**:
+  - Gdy użytkownik w **Fast-Talk** lub **Hands-Free Audio Coachu** pominie zwrot albo uzyska wynik `<65%`, aplikacja nie odkłada go na jutro, lecz automatycznie klonuje i wstawia ten zwrot ponownie **za 2 karty (`currentIndex + 3`)** oraz **na końcu bieżącej rundy** z pomarańczową odznaką **`🔄 Pętla 5-25-120 (Powtórka w sesji)`**.
+  - Gwarantuje to zamknięcie świeżego śladu pamięciowego w tej samej sesji treningowej.
+- [x] **4. `[2026-12-02 02:02]` Filar 4 (`enablePillar4PreChatPriming`) — „🔥 Misja 3 Zwrotów w Czacie z AI Buddy” (Pre-Chat Priming & Active Production Transfer) (`src/utils/lowFrictionEngine.ts`, `server/buddy/buddy.prompt.ts`, `src/views/AiBuddyView.tsx`, `src/views/DashboardView.tsx`, `src/views/PhrasebookView.tsx`, `src/App.tsx`)**:
+  - Funkcja `selectPreChatPrimingPhrases()` wybiera 3 zwroty o najwyższym priorytecie na dziś (kolejno: słowa wyłapane przez Gentle Word Recovery `recovery-*` → zwroty zapisane z czatu `chat-*` → dzisiejsze powtórki SRS → zwroty w trakcie nauki).
+  - Kliknięcie **„🔥 Misja 3 Zwrotów”** (na Dashboardzie, w górnym pasku AI Buddy lub w Moich Zwrotach) uruchamia rozmowę z `activeScenario.mode = 'srs_priming'`.
+  - W `server/buddy/buddy.prompt.ts` dodano specjalny blok instrukcji dla `mode === 'srs_priming'`: AI Buddy zna 3 docelowe zwroty użytkownika, **nie wypowiada ich pierwszy**, lecz tak steruje pytaniami i kontekstem rozmowy, aby sprowokować użytkownika do ich naturalnego użycia.
+  - Nad oknem czatu w `AiBuddyView.tsx` widnieje pasek 3 celów z polskimi tłumaczeniami i odsłuchem TTS; po wypowiedzeniu zwrotu odhacza się on na zielono (`✓`) i zalicza w SRS, a po użyciu wszystkich 3 wyświetla się baner **`🎉 Misja 3 Zwrotów Wykonana!`**.
+- [x] **5. `[2026-12-02 02:02]` Filar 5 (`enablePillar5Espresso90s`) — „⚡ Espresso 90 sekund” (1-Kliknięciowy Sprint Głosowy na Dashboardzie) (`src/utils/lowFrictionEngine.ts`, `src/views/DashboardView.tsx`, `src/views/DailyPracticeView.tsx`, `src/components/FastTalkChallenge.tsx`, `src/App.tsx`)**:
+  - Przycisk **„⚡ Espresso 90 sekund (5 zwrotów)”** na głównej karcie Dashboardu eliminuje paraliż decyzyjny: jednym kliknięciem dobiera 5 priorytetowych zwrotów (`selectEspresso90sPhrases`) i natychmiast otwiera 90-sekundowy sprint głosowy (`5 zwrotów × 5s`, mikrofon na stałe włączony) z natychmiastowym startem po odliczaniu `3-2-1 GO!`.
+- [x] **6. `[2026-12-02 02:02]` Filar 6 (`enablePillar6MemoryHooks`) — „🧠 Kotwica Pamięciowa AI, Rytm Oddechowy & Pułapka Polaka” (`src/utils/lowFrictionEngine.ts`, `src/components/PhraseLowFrictionDrawer.tsx`, `server.ts`, `src/services/buddyApi.ts`)**:
+  - Na każdej fiszce (w *Moich Zwrotach*, *Treningu Dziennym* oraz na karcie *Zwrotu Dnia*) dodano przycisk **„🧠 Kotwica & Pułapka Polaka”** prezentujący:
+    1. **🎵 Rytm Oddechowy (Prosodic Breath Chunking):** podział zwrotu na naturalne grupy oddechowe `[Grupa 1] • [Grupa 2]` ułatwiający płynne wymówienie bez zacięć.
+    2. **🧠 Kotwica Pamięciowa (Vivid Memory Hook):** krótkie, obrazowe skojarzenie sytuacyjne ułatwiające zapamiętanie zwrotu metodą *Dual-Coding*.
+    3. **⚠️ Pułapka Polaka (L1 Interference Contrast):** bezpośrednie zestawienie **`❌ Typowa kalka z polskiego (Unikaj)`** vs **`✅ Naturalny zwrot Native Speakera`**.
+  - Dodano również endpoint backendowy **`POST /api/buddy/phrase-memory-hook`** (obsługujący Hybrydę Groq LPU ↔ Google Gemini) pod przyciskiem **„✨ Wzbogać przez AI”** z zapisem w pamięci podręcznej `localStorage` (`fluent_buddy_low_friction_ai_cache_v1`).
+- [x] **7. `[2026-12-02 02:02]` Możliwość Włączenia / Wyłączenia Każdego z 6 Filarów Osobno w Ustawieniach (`src/components/AppearanceSettingsCard.tsx`, `src/utils/appearance.ts`, `src/types.ts`)**:
+  - W **Ustawienia → Studio Wyglądu → zakładka `⚡ 6 Filarów Szybkiej Nauki`** dodano 6 niezależnych przełączników (`WŁĄCZONY` / `WYŁĄCZONY` + przycisk *Włącz wszystkie 6*):
+    - `enablePillar1AudioCoach` (Filar 1: 🎧 Tryb „Słuchawki w Kieszeni”)
+    - `enablePillar2PatternDrill` (Filar 2: 🧩 Metoda „Klocków Lego — 3 Warianty”)
+    - `enablePillar3IntraSessionRecall` (Filar 3: 🔄 Algorytm „Pętla 5-25-120”)
+    - `enablePillar4PreChatPriming` (Filar 4: 🔥 „Misja 3 Zwrotów” w Czacie z AI Buddy)
+    - `enablePillar5Espresso90s` (Filar 5: ⚡ „Espresso 90 sekund”)
+    - `enablePillar6MemoryHooks` (Filar 6: 🧠 Kotwica Pamięciowa AI, Rytm Oddechowy & Pułapka Polaka)
+  - Wszystkie 6 przełączników zapisuje się automatycznie w `localStorage` (`fluent_buddy_preferences.appearance`) oraz eksportuje/importuje w kopii zapasowej JSON.
+
+---
+
+## 3. Mapa Plików Projektu (Szybka Referencja Kontekstu)
+
+```text
+/
+├── BACKUP_2026-12-02_01-38.md             # Instrukcja przywrócenia pełnego backupu aplikacji z archiwum tar.gz (1 komendą)
+├── backups/
+│   └── fluent_buddy_backup_2026-12-02_01-38.tar.gz # Pełny backup kodu źródłowego przed wdrożeniem Etapu 19
+├── CLAUDE.md                              # Główna instrukcja architektoniczna i reguły kontynuacji dla Claude AI / Asystentów AI (v3.19)
+├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, katalog 14 endpointów API, opis funkcji i algorytmów (v3.19)
+├── README.md                              # Przewodnik użytkownika, konfiguracja Groq LPU / Gemini, 6 Filarów Szybkiej Nauki, ustawienia
+├── TODO.md                                # Chronologiczna historia zmian (Etapy 1–19) z datami i godzinami
+├── install.md                             # Instrukcja instalacji PWA (Web, Desktop, Android APK, iOS)
+├── server.ts                              # Główny serwer Express (14 endpointów: /api/buddy/chat, /api/buddy/chat/stream SSE, /api/buddy/transcribe-bilingual, /api/buddy/translate-message, /api/buddy/translate-phrase, /api/buddy/analyze, /api/buddy/hints, /api/buddy/fast-talk-evaluate, /api/buddy/phrase-memory-hook, /api/topics/generate, /api/verify-key, /api/models, /api/verify-groq-key, /api/groq/models)
+├── server/
+│   ├── prompts/
+│   │   ├── buddy.system.txt               # Główny prompt bazowy Buddy'ego (Friend First + Gentle Word Recovery)
+│   │   └── buddy.analyst.txt              # Prompt analityka JSON po zakończeniu sesji
+│   └── buddy/
+│       ├── buddy.types.ts                 # Typy backendowe BuddySettings, AIProvider, ExamSimulationConfig, ActiveScenarioContext (z mode: 'srs_priming')
+│       ├── buddy.settings.ts              # Walidacja ustawień validateBuddySettings()
+│       ├── buddy.prompt.ts                # Dwuwarstwowy builder promptu + formatCompactMemory() + obsługa Misji 3 Zwrotów (srs_priming)
+│       ├── model-quota.ts                 # Wspólny rejestr cooldownów modeli Gemini (429 PerDay/RPM, 404) i dobór zdrowego łańcucha fallback
+│       ├── groq.service.ts                # Klient Groq LPU (whisper-large-v3-turbo STT, Llama 3.3 70B / 3.1 8B SSE & JSON, weryfikacja gsk_...)
+│       ├── buddy.word-recovery.ts         # Słownik 230+ polskich słów + indeks 890 zwrotów + równoległy detektor AI (Groq 8B / Gemini 3.1-flash-lite)
+│       ├── buddy.service.ts               # Hybrydowy silnik rozmowy (Groq LPU <-> Gemini SSE streaming, maxOutputTokens: 360, dwukierunkowy failover)
+│       └── buddy.analyst.ts               # Asynchroniczny analityk rozmowy po sesji (Groq LPU <-> Gemini fallback)
+├── src/
+│   ├── App.tsx                            # Główny stan aplikacji, synchronizacja ustawień/SRS, handlery 6 Filarów (Misja 3 Zwrotów, Espresso 90s, Audio Coach), JSON Backup v3
+│   ├── types.ts                           # Typy ogólne aplikacji (UserPreferences, AppearanceConfig z 6 przełącznikami enablePillar1..6, PhraseItem)
+│   ├── i18n/
+│   │   ├── translations.ts                # Słownik dwujęzyczny PL / EN
+│   │   └── LanguageContext.tsx            # Kontekst i hook useLanguage()
+│   ├── types/
+│   │   └── buddy.ts                       # Typy i wartości domyślne DEFAULT_BUDDY_SETTINGS, ExamSimulationConfig, ActiveScenarioContext
+│   ├── hooks/
+│   │   ├── useBuddySettings.ts            # Hook zarządzający fluent-buddy-settings-v1
+│   │   └── useBuddyMemory.ts              # Hook zarządzający fluent-buddy-memory-v1
+│   ├── utils/
+│   │   ├── storage.ts                     # Wartości domyślne, SRS, 40 scenariuszy i localStorage
+│   │   ├── appearance.ts                  # Silnik wyglądu CSS + domyślne flagi 6 Filarów (enablePillar1AudioCoach..enablePillar6MemoryHooks)
+│   │   └── lowFrictionEngine.ts           # Silnik 6 Filarów: Pattern Chunking (3 Warianty Lego), Memory Hook & Pułapka Polaka, dobór zwrotów Misji 3 Zwrotów i Espresso 90s
+│   ├── services/
+│   │   ├── voiceCapture.ts                # Web Audio API VoiceCaptureSession (16 kHz mono WAV, kalibracja szumu, bufor pre-speech 380 ms, adaptacyjny VAD)
+│   │   ├── buddyApi.ts                    # Klient HTTP + SSE (w tym evaluateFastTalkSession oraz generateAiMemoryHookAndPatterns)
+│   │   ├── buddyStorage.ts                # Zapis/odczyt localStorage dla ustawień i pamięci Buddy'ego
+│   │   ├── voiceCatalog.ts                # Katalog 10 profili lektorów systemowych + klasyfikacja głosów urządzenia
+│   │   ├── aiService.ts                   # Obsługa TTS, verifyGeminiApiKey, verifyGroqKeyServer, fetchAvailableGroqModels
+│   │   ├── teachers.ts                    # Prompty 6 osobowości (PERSONALITY_PROMPTS) i EXAMINER_MODIFIERS
+│   │   └── analysis.ts                    # Punktacja egzaminacyjna, WPM, analyzeLexicalAndExamProfile() (Radar CEFR A1-B2+ & 4-kryteriowy IELTS Band)
+│   ├── components/
+│   │   ├── AppearanceSettingsCard.tsx     # Studio Wyglądu w Ustawieniach + zakładka „⚡ 6 Filarów Szybkiej Nauki” (włącz/wyłącz każdy filar)
+│   │   ├── HandsFreeAudioCoachModal.tsx   # Filar 1: Tryb „🎧 Słuchawki w Kieszeni” (Pimsleur Audio Loop + Filar 3 Intra-Session Recall)
+│   │   ├── PhraseLowFrictionDrawer.tsx    # Filar 2 & 6: Szuflada „🧩 3 Warianty (Klocki Lego)” oraz „🧠 Kotwica & Pułapka Polaka” na fiszkach
+│   │   ├── FastTalkChallenge.tsx          # Trening refleksu głosowego Fast-Talk + Filar 3 (Pętla 5-25-120) + Filar 5 (Espresso 90s) + Always-On Mic
+│   │   ├── BuddySettings.tsx              # Panel konfiguracji Buddy Settings w Ustawieniach + edytor zainteresowań + Eksport/Import JSON
+│   │   ├── StrictnessThresholdsEditor.tsx # Edytor widełek % kolorów (Czerwony / Żółty / Zielony) i progu STT
+│   │   ├── AiAvatar.tsx                   # Kompaktowy awatar "AI Buddy (Friendly)"
+│   │   ├── ReportView.tsx                 # Raport Sesji (Examiner Score, Arkusz 4 kryteriów IELTS Band 4.0-9.0, Radar Słownictwa CEFR)
+│   │   ├── TranscriptView.tsx             # Transkrypt z podświetlaniem błędów inline i filtrami kategorii
+│   │   ├── Header.tsx                     # Górny pasek nawigacji + przełącznik PL / EN
+│   │   └── BottomNav.tsx                  # Dolny pasek nawigacji mobilnej
+│   ├── views/
+│   │   ├── AiBuddyView.tsx                # Ekran rozmowy z Buddy + Filar 4 („🔥 Misja 3 Zwrotów” / Pre-Chat Priming z banerem ukończenia)
+│   │   ├── SettingsView.tsx               # Zakładka Ustawienia (Studio Wyglądu i 6 Filarów, Karta Groq LPU, Klucz Gemini, suwak ciszy)
+│   │   ├── PhrasebookView.tsx             # My Phrasebook (890 zwrotów, Filar 1 Audio Coach, Filar 2 & 6 szuflady na fiszkach, Filar 4 Misja 3 Zwrotów, Shadowing)
+│   │   ├── ScenariosView.tsx              # Symulator Egzaminu Ustnego na Czas (IELTS / FCE / Job Interview STAR) + 40 Scenariuszy (A1–B2)
+│   │   ├── DailyPracticeView.tsx          # 5-krokowy trening dzienny + Filar 1 Audio Coach + Filar 2 & 6 szuflady + Fast-Talk / Espresso 90s
+│   │   ├── CustomTopicsView.tsx           # Generator własnych tematów AI (/api/topics/generate)
+│   │   ├── AnalyticsView.tsx              # Raporty sesji, wykres trendów SVG i statystyki
+│   │   └── DashboardView.tsx              # Ekran główny (Filar 5 „⚡ Espresso 90s”, Filar 1 „🎧 Słuchawki w Kieszeni”, Filar 4 „🔥 Misja 3 Zwrotów”, Filar 2 & 6 na Zwrocie Dnia)
+│   └── data/
+│       ├── index.ts                       # Eksport ALL_PHRASES (890 zwrotów)
+│       ├── phrasesA1.ts – phrasesB2.ts    # Paczka 1: 200 zwrotów (po 50 na poziom A1–B2)
+│       └── pack2Everyday.ts – pack2Personal.ts # Paczka 2 + Research Pack 3: 690 zwrotów w 6 kategoriach (łącznie 890 zwrotów)
+├── README.md                              # Dokumentacja konfiguracji, zależności i edycji kodu pod siebie
+├── install.md                             # Instrukcja instalacji na Web, Desktop, Android (.apk) i iOS
+└── TODO.md                                # Ten plik – pełny kontekst projektu i historia zmian (aktualizacja: 2026-12-02 02:02)
+```
+
+---
+
+## 4. Zweryfikowane Zależności i Strażniki (Brak Konfliktów)
+
+- [x] **Synchronizacja CEFR i Akcentu**: Zmiana poziomu (`A1`–`C2`) lub akcentu (`American` / `British`) w dowolnym komponencie aktualizuje jednocześnie `fluent-buddy-settings-v1` oraz `fluent_buddy_preferences`.
+- [x] **Separacja `Correction Mode` vs `Examiner Level`**: `Correction Mode` (`off` / `soft` / `balanced` / `strict`) działa wyłącznie w trakcie rozmowy na żywo (`/api/buddy/chat`), natomiast `Examiner Level` (`low` / `medium` / `high`) działa w Raporcie Sesji po zakończeniu rozmowy.
+- [x] **Niezależne strażniki `wordRecoveryEnabled`, `memoryEnabled`, `analysisEnabled`**:
+  - Gdy `wordRecoveryEnabled = false`, aplikacja nie wyodrębnia polskich słów ani podczas czatu, ani w raporcie po sesji.
+  - Gdy `memoryEnabled = false`, pamięć nie jest wysyłana do Gemini ani nadpisywana w `localStorage`, ale przy `wordRecoveryEnabled = true` nowe słowa nadal mogą trafiać do *My Phrasebook*.
+  - Gdy `analysisEnabled = false`, kliknięcie *Raport* nie wywołuje `/api/buddy/analyze`, lecz natychmiast zapisuje sesję z lokalnymi metrykami WPM i STT Confidence.
+- [x] **Kompatybilność Własnego Promptu z Buddy Settings i Scenariuszami**: Własny prompt użytkownika zastępuje tylko warstwę bazową osobowości, zachowując obsługę zmiennych (`{{CEFR_LEVEL}}`, `{{CORRECTION_MODE}}`, `{{PERSONALITY}}`, `{{PERSONALITY_PROMPT}}`, `{{ENGLISH_VARIANT}}`, `{{SCENARIO_CONTEXT}}`) oraz bloki `# ACTIVE USER CONFIGURATION` i `# ACTIVE SCENARIO / ROLEPLAY CONTEXT`.
+
+### Gdzie zmienić parametry `examiner_level` (w aplikacji i w kodzie)
+- **W interfejsie aplikacji (bez edycji kodu)**:
+  1. **Ustawienia → Tryb Egzaminatora (`examiner_level`)** — na dole zakładki Ustawienia wybierasz tryb (`low` / `medium` / `high`) i od razu poniżej regulujesz suwakami widełki kolorów (Czerwony / Żółty / Zielony) oraz minimalne STT.
+  2. **Moje Zwroty (nagłówek u góry)** — kliknij klikalny pasek rygoru (np. *Rygorystyczny (High) · <60% · 60–94% · ≥95%*), aby otworzyć modal wyboru trybu i suwaków widełek.
+  3. **AI Buddy → Konfiguruj** (szybka szuflada w trakcie czatu) oraz **Raport Sesji** (przełącznik podglądu skali `Low / Medium / High`).
+- **W kodzie źródłowym (jeśli chcesz zmienić wartości domyślne lub algorytm)**:
+  1. `src/utils/storage.ts` — stała `DEFAULT_EXAMINER_THRESHOLDS` (domyślne widełki `greenMin`, `yellowMin`, `minStt` dla `low`, `medium`, `high`).
+  2. `src/views/PhrasebookView.tsx` — funkcja `computePhraseWordRatio()` oraz logika oceny wymowy i 3 kolorów (`tier: 'green' | 'yellow' | 'red'`).
+  3. `src/services/teachers.ts` — stała `EXAMINER_MODIFIERS` (opisy trybów oraz instrukcje promptu dla AI).
+  4. `src/services/analysis.ts` — stała `EXAMINER_SCORING_CONFIG` (punktacja bazowa, wagi kar za błędy i progi oceny w Raporcie Sesji).
+  5. `src/components/StrictnessThresholdsEditor.tsx` — wygląd suwaków, zakresy min/max (`step={5}`) i opis STT.
+
+---
+
+## 5. Backlog / Pomysły na Przyszłe Rozszerzenia (Opcjonalne)
+
+- [x] **Eksport i import danych użytkownika (JSON)**: zrealizowane w Etapie 8 w panelu `BuddySettings.tsx`.
+- [x] **Tryb konwersacji ze scenariuszem w kontekście promptu (`ActiveScenarioContext`)**: zrealizowane w Etapie 8.
+- [ ] **Opcjonalna synchronizacja w chmurze (Firebase Firestore + Auth)**: zapisywanie pamięci Buddy'ego i historii sesji pomiędzy komputerem a smartfonem po zalogowaniu.
+- [x] **Eksport fiszek z `My Phrasebook` do formatu CSV (Anki)**: zrealizowane w Etapie 12 w `PhrasebookView.tsx` (UTF-8 BOM CSV).

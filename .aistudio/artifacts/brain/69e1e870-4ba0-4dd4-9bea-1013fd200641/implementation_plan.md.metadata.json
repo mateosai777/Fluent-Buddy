@@ -1,0 +1,6 @@
+{
+  "summary": "Plan wdrożenia dedykowanego modułu Tryb Samochodowy / Kierowca (Car Cockpit Mode) z pętlą głosową PL -> EN, 3-stopniową korektą ze zwolnieniem tempa lektora (0.8x), komendami głosowymi Hands-Free, kompensacją opóźnienia Bluetooth w kabinie, blokadą wygaszania ekranu (Wake Lock), nocnym kokpitem z dużymi przyciskami, wyborem poziomu A1-C2 i kategorii przed ruszeniem oraz głosowym podsumowaniem trasy.",
+  "updatedAt": "2026-12-07T17:52:44.767069176Z",
+  "requestFeedback": true,
+  "userFacing": true
+}
