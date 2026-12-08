@@ -19,7 +19,7 @@ export const AndroidS22InstallCard: React.FC = () => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
 
-  const [showInstructions, setShowInstructions] = useState(true);
+  const [showInstructions, setShowInstructions] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
   const handleCopyUrl = () => {
@@ -63,8 +63,8 @@ export const AndroidS22InstallCard: React.FC = () => {
                 ? 'Hide instruction'
                 : 'Zwiń instrukcję'
               : isEn
-              ? 'Show instruction'
-              : 'Pokaż instrukcję'}
+              ? 'Expand instruction'
+              : 'Rozwiń instrukcję'}
           </span>
           {showInstructions ? (
             <ChevronUp className="w-3.5 h-3.5" />

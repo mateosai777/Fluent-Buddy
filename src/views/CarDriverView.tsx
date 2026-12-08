@@ -17,20 +17,24 @@ import {
   Loader2,
   Award,
   AlertTriangle,
-  Gauge
+  Gauge,
+  GraduationCap,
+  ChevronDown,
+  ChevronUp
 } from 'lucide-react';
-import { PhraseItem, UserPreferences } from '../types';
+import { ExaminerLevel, ExaminerThresholdsMap, PhraseItem, UserPreferences } from '../types';
 import { matchesCefrBand } from '../data';
 import { speakText, speakPolishText, stopSpeaking, playAppFeedbackSound } from '../services/aiService';
 import { findPresetById, findPolishPresetById } from '../services/voiceCatalog';
 import { VoiceCaptureSession, CapturedUtterance } from '../services/voiceCapture';
 import { transcribeBilingualAudio } from '../services/buddyApi';
-import { isPhraseDueToday } from '../utils/storage';
+import { getResolvedExaminerThresholds, isPhraseDueToday } from '../utils/storage';
 import { useLanguage } from '../i18n/LanguageContext';
 
 interface CarDriverViewProps {
   phrases: PhraseItem[];
   preferences: UserPreferences;
+  onUpdatePreferences?: (prefs: Partial<UserPreferences>) => void;
   onPracticePhraseSuccess?: (phraseId: string, englishPhrase: string) => void;
   onFinishDriveSession?: (durationMinutes: number) => void;
 }
@@ -332,6 +336,26 @@ function isNearWordMatch(targetWord: string, spokenWord: string): boolean {
   return edits <= 1;
 }
 
+function computeLcsWordOrderCount(targetTokens: string[], spokenTokens: string[]): number {
+  const m = targetTokens.length;
+  const n = spokenTokens.length;
+  if (m === 0 || n === 0) return 0;
+  const dp: number[][] = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 1; i <= m; i++) {
+    for (let j = 1; j <= n; j++) {
+      if (
+        targetTokens[i - 1] === spokenTokens[j - 1] ||
+        isNearWordMatch(targetTokens[i - 1], spokenTokens[j - 1])
+      ) {
+        dp[i][j] = dp[i - 1][j - 1] + 1;
+      } else {
+        dp[i][j] = Math.max(dp[i - 1][j], dp[i][j - 1]);
+      }
+    }
+  }
+  return dp[m][n];
+}
+
 function computeSpeechMatchRatio(targetPhrase: string, spokenText: string): number {
   const spokenTokens = normalizeTokensForSpeechMatch(spokenText);
   if (spokenTokens.length === 0) return 0;
@@ -356,6 +380,103 @@ function computeSpeechMatchRatio(targetPhrase: string, spokenText: string): numb
   }
 
   return Math.max(0, Math.min(1, best));
+}
+
+/**
+ * Evaluates driver speech according to the active Examiner Strictness Mode:
+ * - `low` (Łagodny): Communicative match (bag-of-words + near-word tolerance), threshold ~60–65% (`resolvedThresholds.low.greenMin`).
+ * - `medium` (Standardowy): Balanced word-order LCS (65%) + bag-of-words recall (35%), threshold ~75–80% (`resolvedThresholds.medium.greenMin`).
+ * - `high` (Surowy): Strict word-order LCS + F1 across the full sentence, threshold ~88–95% (`resolvedThresholds.high.greenMin`) and strict missing-word check.
+ */
+function evaluateDriverSpeechByExaminer(
+  targetPhrase: string,
+  spokenText: string,
+  examinerLevel: ExaminerLevel,
+  thresholds: ExaminerThresholdsMap
+): {
+  ratio: number;
+  requiredRatio: number;
+  passed: boolean;
+} {
+  const spokenTokens = normalizeTokensForSpeechMatch(spokenText);
+  const modeCfg = thresholds[examinerLevel] || thresholds.medium;
+  const configuredGreenRatio = Math.max(0.45, Math.min(0.98, (modeCfg?.greenMin || 80) / 100));
+
+  if (spokenTokens.length === 0) {
+    return {
+      ratio: 0,
+      requiredRatio: configuredGreenRatio,
+      passed: false
+    };
+  }
+
+  const variants = targetPhrase.split('/').map(v => v.trim()).filter(Boolean);
+  let bestRatio = 0;
+  let bestPassed = false;
+  let effectiveRequired = configuredGreenRatio;
+
+  for (const variant of variants.length > 0 ? variants : [targetPhrase]) {
+    const targetTokens = normalizeTokensForSpeechMatch(variant);
+    if (targetTokens.length === 0) continue;
+
+    let bagHits = 0;
+    let missingCount = 0;
+    for (const targetWord of targetTokens) {
+      if (spokenTokens.includes(targetWord)) {
+        bagHits += 1;
+      } else if (spokenTokens.some(sw => isNearWordMatch(targetWord, sw))) {
+        bagHits += 0.88;
+      } else {
+        missingCount += 1;
+      }
+    }
+    const bagRecall = Math.min(1, bagHits / targetTokens.length);
+    const lcsCount = computeLcsWordOrderCount(targetTokens, spokenTokens);
+    const orderRecall = Math.min(1, lcsCount / targetTokens.length);
+    const orderPrecision = Math.min(1, lcsCount / spokenTokens.length);
+    const f1Order =
+      orderRecall + orderPrecision > 0
+        ? (2 * orderRecall * orderPrecision) / (orderRecall + orderPrecision)
+        : 0;
+
+    let variantRatio = 0;
+    let variantReq = configuredGreenRatio;
+    let variantPassed = false;
+
+    if (examinerLevel === 'low') {
+      // Łagodny: priorytet komunikatywności w szumie kabiny
+      variantReq = targetTokens.length <= 3 ? Math.min(0.62, configuredGreenRatio) : Math.min(0.65, configuredGreenRatio);
+      variantRatio = Math.max(bagRecall, orderRecall * 0.5 + bagRecall * 0.5);
+      variantPassed = variantRatio >= variantReq;
+    } else if (examinerLevel === 'high') {
+      // Surowy: pełny szyk zdania (LCS & F1) i wysoki próg
+      variantReq = Math.max(0.88, configuredGreenRatio);
+      variantRatio = Math.min(orderRecall, f1Order * 0.65 + orderRecall * 0.35);
+      const maxMissing = targetTokens.length <= 5 ? 0 : 1;
+      variantPassed =
+        variantRatio >= variantReq &&
+        missingCount <= maxMissing &&
+        lcsCount >= targetTokens.length - maxMissing;
+    } else {
+      // Standardowy: zbalansowany szyk słów (LCS) + słownictwo
+      variantReq = targetTokens.length <= 3 ? Math.min(0.75, configuredGreenRatio) : configuredGreenRatio;
+      variantRatio = orderRecall * 0.65 + bagRecall * 0.35;
+      const maxMissing = Math.max(1, Math.floor(targetTokens.length * 0.25));
+      variantPassed = variantRatio >= variantReq && missingCount <= maxMissing;
+    }
+
+    if (variantRatio > bestRatio || (variantPassed && !bestPassed)) {
+      bestRatio = Math.max(bestRatio, variantRatio);
+      bestPassed = bestPassed || variantPassed;
+      effectiveRequired = variantReq;
+    }
+  }
+
+  return {
+    ratio: Math.max(0, Math.min(1, bestRatio)),
+    requiredRatio: effectiveRequired,
+    passed: bestPassed
+  };
 }
 
 function extractFirstEnglishWord(phrase: string): string {
@@ -621,11 +742,31 @@ function speakEnglishDriverModel(
 export const CarDriverView: React.FC<CarDriverViewProps> = ({
   phrases,
   preferences,
+  onUpdatePreferences,
   onPracticePhraseSuccess,
   onFinishDriveSession
 }) => {
   const { lang } = useLanguage();
   const isEn = lang === 'en';
+
+  const activeExaminerLevel: ExaminerLevel = preferences.examinerLevel || 'medium';
+  const activeExaminerLevelRef = useRef<ExaminerLevel>(activeExaminerLevel);
+  activeExaminerLevelRef.current = activeExaminerLevel;
+
+  const resolvedExaminerThresholds = useMemo(
+    () => getResolvedExaminerThresholds(preferences.examinerThresholds),
+    [preferences.examinerThresholds]
+  );
+  const resolvedExaminerThresholdsRef = useRef<ExaminerThresholdsMap>(resolvedExaminerThresholds);
+  resolvedExaminerThresholdsRef.current = resolvedExaminerThresholds;
+
+  const handleSelectDriverExaminerLevel = useCallback(
+    (nextLevel: ExaminerLevel) => {
+      activeExaminerLevelRef.current = nextLevel;
+      onUpdatePreferences?.({ examinerLevel: nextLevel });
+    },
+    [onUpdatePreferences]
+  );
 
   // 1. Pre-Drive Configuration States
   const [driveTrainingMode, setDriveTrainingMode] = useState<DriveTrainingMode>('interactive');
@@ -861,7 +1002,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
   }, []);
 
   const [carRadioMuteActive, setCarRadioMuteActive] = useState<boolean>(true);
-  const [showAndroidAutoGuide, setShowAndroidAutoGuide] = useState<boolean>(true);
+  const [showAndroidAutoGuide, setShowAndroidAutoGuide] = useState<boolean>(false);
 
   const startSilentMediaSessionCarrier = useCallback(() => {
     try {
@@ -1190,16 +1331,19 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
                 }
               }
 
-              const ratio = computeSpeechMatchRatio(targetItem.phrase, cleaned);
-              if (ratio > bestMatchRatioRef.current) {
-                bestMatchRatioRef.current = ratio;
+              const evalNow = evaluateDriverSpeechByExaminer(
+                targetItem.phrase,
+                cleaned,
+                activeExaminerLevelRef.current,
+                resolvedExaminerThresholdsRef.current
+              );
+              if (evalNow.ratio > bestMatchRatioRef.current) {
+                bestMatchRatioRef.current = evalNow.ratio;
               }
               const pct = Math.round(bestMatchRatioRef.current * 100);
               setMatchScorePct(pct);
 
-              const targetWordCount = normalizeTokensForSpeechMatch(targetItem.phrase).length;
-              const passThreshold = targetWordCount <= 3 ? 0.66 : 0.62;
-              if (ratio >= passThreshold && !matchedCurrentRef.current) {
+              if (evalNow.passed && !matchedCurrentRef.current) {
                 matchedCurrentRef.current = true;
                 setMatchedCurrent(true);
                 playAppFeedbackSound('success', true);
@@ -1318,8 +1462,13 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
       setStage('evaluating');
 
       // 4. Server-side bilingual STT fallback if browser SpeechRecognition missed or returned low match on a valid recording
-      const targetWordCount = normalizeTokensForSpeechMatch(targetItem.phrase).length;
-      const passThreshold = targetWordCount <= 3 ? 0.66 : 0.62;
+      const initialEval = evaluateDriverSpeechByExaminer(
+        targetItem.phrase,
+        spokenTranscriptRef.current,
+        activeExaminerLevelRef.current,
+        resolvedExaminerThresholdsRef.current
+      );
+      const passThreshold = initialEval.requiredRatio;
 
       if (
         !detectedCommandRef.current &&
@@ -1327,7 +1476,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         capturedWav &&
         capturedWav.wavBase64 &&
         capturedWav.durationMs >= 260 &&
-        (!spokenTranscriptRef.current || bestMatchRatioRef.current < passThreshold)
+        (!spokenTranscriptRef.current || !initialEval.passed)
       ) {
         try {
           setIsTranscribingRecording(true);
@@ -1360,18 +1509,23 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
             }
 
             if (!detectedCommandRef.current) {
-              const serverRatio = computeSpeechMatchRatio(targetItem.phrase, serverText);
-              if (!spokenTranscriptRef.current || serverRatio >= bestMatchRatioRef.current) {
+              const serverEval = evaluateDriverSpeechByExaminer(
+                targetItem.phrase,
+                serverText,
+                activeExaminerLevelRef.current,
+                resolvedExaminerThresholdsRef.current
+              );
+              if (!spokenTranscriptRef.current || serverEval.ratio >= bestMatchRatioRef.current) {
                 spokenTranscriptRef.current = serverText;
                 setSpokenTranscript(serverText);
               }
-              if (serverRatio > bestMatchRatioRef.current) {
-                bestMatchRatioRef.current = serverRatio;
+              if (serverEval.ratio > bestMatchRatioRef.current) {
+                bestMatchRatioRef.current = serverEval.ratio;
               }
               const pct = Math.round(bestMatchRatioRef.current * 100);
               setMatchScorePct(pct);
 
-              if (bestMatchRatioRef.current >= passThreshold) {
+              if (serverEval.passed || bestMatchRatioRef.current >= passThreshold) {
                 matchedCurrentRef.current = true;
                 setMatchedCurrent(true);
                 playAppFeedbackSound('success', true);
@@ -1385,8 +1539,14 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         }
       }
 
-      const finalScorePct = Math.round(bestMatchRatioRef.current * 100);
-      const passed = matchedCurrentRef.current || bestMatchRatioRef.current >= passThreshold;
+      const finalEval = evaluateDriverSpeechByExaminer(
+        targetItem.phrase,
+        spokenTranscriptRef.current,
+        activeExaminerLevelRef.current,
+        resolvedExaminerThresholdsRef.current
+      );
+      const finalScorePct = Math.round(Math.max(bestMatchRatioRef.current, finalEval.ratio) * 100);
+      const passed = matchedCurrentRef.current || finalEval.passed;
       const hadSpeech =
         spokenTranscriptRef.current.trim().length > 0 || Boolean(capturedWav && capturedWav.durationMs >= 280);
 
@@ -2428,7 +2588,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
                 }`}
               >
                 <ShieldCheck className="w-3.5 h-3.5" />
-                <span>{wakeLockActive ? 'EKRAN: NIE WYGASA' : 'TRYB NOCNY HUD'}</span>
+                <span>{wakeLockActive ? 'EKRAN: NIE WYGASA' : 'EKRAN AKTYWNY'}</span>
               </span>
 
               {bluetoothCompensation && driveTrainingMode === 'interactive' && (
@@ -2463,6 +2623,37 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
 
           {/* Live Personalization Quick-Bar inside Active Cockpit (1-tap adjustments during drive) */}
           <div className="flex flex-wrap items-center justify-between gap-2 bg-slate-900/80 border border-slate-800 rounded-2xl px-3 py-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-black uppercase tracking-wider text-amber-300 mr-0.5 flex items-center gap-1">
+                <GraduationCap className="w-3.5 h-3.5" />
+                <span>Egzaminator:</span>
+              </span>
+              {(
+                [
+                  { id: 'low' as ExaminerLevel, label: 'Łagodny' },
+                  { id: 'medium' as ExaminerLevel, label: 'Standard' },
+                  { id: 'high' as ExaminerLevel, label: 'Surowy' }
+                ]
+              ).map(ex => (
+                <button
+                  key={ex.id}
+                  type="button"
+                  onClick={() => handleSelectDriverExaminerLevel(ex.id)}
+                  className={`px-2 py-1 rounded-lg font-black text-[11px] transition-all cursor-pointer ${
+                    activeExaminerLevel === ex.id
+                      ? ex.id === 'low'
+                        ? 'bg-emerald-500 text-slate-950 shadow'
+                        : ex.id === 'high'
+                        ? 'bg-rose-500 text-white shadow'
+                        : 'bg-amber-400 text-slate-950 shadow'
+                      : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+                  }`}
+                >
+                  {ex.label} (≥{resolvedExaminerThresholds[ex.id].greenMin}%)
+                </button>
+              ))}
+            </div>
+
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[11px] font-black uppercase tracking-wider text-teal-300 mr-1">
                 📻 Lektor EN:
@@ -3625,19 +3816,24 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
             </div>
           </div>
 
-          {/* Sub-row 2: How to make Fluent Buddy appear in Android Auto launcher (Live Diagnostic + 3 Steps) */}
+          {/* Sub-row 2: How to make Fluent Buddy appear in Android Auto launcher (Collapsed by default under "Rozwiń instrukcję") */}
           <div className="rounded-xl bg-indigo-950/50 border border-indigo-500/40 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="font-black text-amber-300 flex items-center gap-2 text-xs sm:text-sm">
                 <Car className="w-4 h-4 shrink-0" />
-                <span>📲 Dlaczego w Kroku 3 nie widać Fluent Buddy i jak to odblokować:</span>
+                <span>📲 Instrukcja konfiguracji Android Auto (Audi MMI / Virtual Cockpit) i diagnostyka APK</span>
               </div>
               <button
                 type="button"
                 onClick={() => setShowAndroidAutoGuide(prev => !prev)}
-                className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-[11px] cursor-pointer"
+                className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 font-black text-xs flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                {showAndroidAutoGuide ? 'Zwiń instrukcję' : 'Pokaż instrukcję krok po kroku'}
+                <span>{showAndroidAutoGuide ? 'Zwiń instrukcję' : 'Rozwiń instrukcję'}</span>
+                {showAndroidAutoGuide ? (
+                  <ChevronUp className="w-3.5 h-3.5" />
+                ) : (
+                  <ChevronDown className="w-3.5 h-3.5" />
+                )}
               </button>
             </div>
 
@@ -3917,12 +4113,92 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         </div>
       </div>
 
-      {/* Step 3: Route Length, Response Window & Automotive Systems */}
+      {/* Step 3: Route Length, Response Window, Examiner Strictness & Automotive Systems */}
       <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 space-y-5 shadow-sm">
-        <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <Radio className="w-5 h-5 text-amber-500" />
-          <span>3. Parametry trasy, kompensacja Bluetooth i komendy głosowe</span>
-        </h3>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+            <Radio className="w-5 h-5 text-amber-500" />
+            <span>3. Parametry trasy, Tryb Egzaminatora i systemy samochodowe</span>
+          </h3>
+          <span className="px-3 py-1 rounded-xl bg-indigo-50 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-xs font-extrabold">
+            Aktywny rygor wymowy:{' '}
+            {activeExaminerLevel === 'low'
+              ? `Łagodny (≥${resolvedExaminerThresholds.low.greenMin}%)`
+              : activeExaminerLevel === 'high'
+              ? `Surowy (≥${resolvedExaminerThresholds.high.greenMin}%)`
+              : `Standardowy (≥${resolvedExaminerThresholds.medium.greenMin}%)`}
+          </span>
+        </div>
+
+        {/* Examiner Strictness Mode Selector for Car Pronunciation Evaluation (Łagodny / Standardowy / Surowy) */}
+        <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="text-xs font-black uppercase tracking-wider text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <GraduationCap className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>Tryb Egzaminatora podczas akceptacji wymowy za kierownicą:</span>
+            </label>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              Zzsynchronizowany z globalnym ustawieniem Egzaminatora
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {(
+              [
+                {
+                  id: 'low' as ExaminerLevel,
+                  title: '🟢 Łagodny (Komunikatywny)',
+                  badge: `Próg ≥ ${resolvedExaminerThresholds.low.greenMin}%`,
+                  desc: 'Akceptuje sens wypowiedzi nawet przy drobnym szumie kabiny lub pominięciu przedimka.'
+                },
+                {
+                  id: 'medium' as ExaminerLevel,
+                  title: '🔵 Standardowy (Zbalansowany)',
+                  badge: `Próg ≥ ${resolvedExaminerThresholds.medium.greenMin}%`,
+                  desc: 'Sprawdza poprawny szyk słów (LCS) i kluczowe słownictwo zwrotu.'
+                },
+                {
+                  id: 'high' as ExaminerLevel,
+                  title: '🔴 Surowy (Rygorystyczny)',
+                  badge: `Próg ≥ ${resolvedExaminerThresholds.high.greenMin}%`,
+                  desc: 'Wymaga pełnego zdania wypowiedzianego we właściwej kolejności słów bez skrótów.'
+                }
+              ]
+            ).map(mode => {
+              const isSelected = activeExaminerLevel === mode.id;
+              return (
+                <button
+                  key={mode.id}
+                  type="button"
+                  onClick={() => handleSelectDriverExaminerLevel(mode.id)}
+                  className={`p-3.5 rounded-2xl border-2 text-left transition-all flex flex-col justify-between gap-1.5 cursor-pointer ${
+                    isSelected
+                      ? mode.id === 'low'
+                        ? 'bg-emerald-50/90 dark:bg-emerald-950/50 border-emerald-500 text-emerald-950 dark:text-emerald-100 shadow-sm'
+                        : mode.id === 'high'
+                        ? 'bg-rose-50/90 dark:bg-rose-950/50 border-rose-500 text-rose-950 dark:text-rose-100 shadow-sm'
+                        : 'bg-indigo-50/90 dark:bg-indigo-950/50 border-indigo-600 text-indigo-950 dark:text-indigo-100 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-black">{mode.title}</span>
+                    <span
+                      className={`px-2 py-0.5 rounded-md text-[10px] font-black shrink-0 ${
+                        isSelected
+                          ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-950'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {mode.badge}
+                    </span>
+                  </div>
+                  <p className="text-[11px] opacity-85 leading-snug">{mode.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {/* Route Phrase Count */}
@@ -4052,8 +4328,10 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         >
           <Car className="w-6 h-6" />
           <span>
-            URUCHOM NOCNY KOKPIT KIEROWCY ({selectedLevelBand === 'ALL' ? 'A1–C2' : selectedLevelBand}{' '}
-            · {routePhraseCount} ZWROTÓW)
+            ROZPOCZNIJ TRASĘ TERAZ (
+            {driveTrainingMode === 'radio' ? 'RADIO W TRASIE' : 'TRENER Z MIKROFONEM'} ·{' '}
+            {selectedLevelBand === 'ALL' ? 'A1–C2' : selectedLevelBand} · {routePhraseCount}{' '}
+            ZWROTÓW)
           </span>
         </button>
 

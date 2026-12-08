@@ -1030,6 +1030,7 @@ export default function App() {
             <CarDriverView
               phrases={phrases}
               preferences={preferences}
+              onUpdatePreferences={updatePreferences}
               onPracticePhraseSuccess={handlePracticePhraseSuccess}
               onFinishDriveSession={handleFinishPractice}
             />

@@ -102,6 +102,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 }) => {
   const { t, lang, setLang } = useLanguage();
 
+  const [settingsTab, setSettingsTab] = useState<'basic' | 'advanced'>('basic');
+
   const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({
     lang: false,
     update: false,
@@ -629,6 +631,89 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </p>
       </div>
 
+      {/* Primary Settings Category Switcher: Basic (Everyday) vs Advanced (Engines, Prompts, Thresholds, APK/OTA) */}
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-2 border-2 border-indigo-500/30 dark:border-indigo-500/40 shadow-sm">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setSettingsTab('basic')}
+            className={`p-3.5 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+              settingsTab === 'basic'
+                ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20'
+                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div>
+              <div className="text-xs sm:text-sm font-black flex items-center gap-2">
+                <span>⚙️</span>
+                <span>
+                  {lang === 'en' ? '1. Basic Settings (Everyday)' : '1. Ustawienia Podstawowe (Codzienne)'}
+                </span>
+              </div>
+              <div
+                className={`text-[11px] mt-0.5 ${
+                  settingsTab === 'basic' ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {lang === 'en'
+                  ? 'Level (A1–C2), Examiner Mode, Voice & Speed, AI Buddy, Bottom Bar & Appearance'
+                  : 'Poziom (A1–C2), Tryb Egzaminatora, Głos Lektora EN/PL, AI Buddy, Dolny Pasek i Wygląd'}
+              </div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase shrink-0 ${
+                settingsTab === 'basic'
+                  ? 'bg-white/20 text-white'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {settingsTab === 'basic' ? (lang === 'en' ? 'ACTIVE' : 'AKTYWNE') : (lang === 'en' ? 'OPEN' : 'WYBIERZ')}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setSettingsTab('advanced')}
+            className={`p-3.5 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer ${
+              settingsTab === 'advanced'
+                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20'
+                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <div>
+              <div className="text-xs sm:text-sm font-black flex items-center gap-2">
+                <span>🛠️</span>
+                <span>
+                  {lang === 'en'
+                    ? '2. Advanced Settings (Technical & AI)'
+                    : '2. Ustawienia Zaawansowane (Techniczne i AI)'}
+                </span>
+              </div>
+              <div
+                className={`text-[11px] mt-0.5 ${
+                  settingsTab === 'advanced' ? 'text-slate-900 font-semibold' : 'text-slate-500 dark:text-slate-400'
+                }`}
+              >
+                {lang === 'en'
+                  ? 'API Keys (Groq/Gemini), AI Models, System Prompts, % Thresholds, Android APK & OTA'
+                  : 'Klucze API (Groq/Gemini), Modele AI, Prompty Systemowe, Widełki %, Instalator APK i OTA'}
+              </div>
+            </div>
+            <span
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-black uppercase shrink-0 ${
+                settingsTab === 'advanced'
+                  ? 'bg-slate-950 text-amber-300'
+                  : 'bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              {settingsTab === 'advanced' ? (lang === 'en' ? 'ACTIVE' : 'AKTYWNE') : (lang === 'en' ? 'OPEN' : 'WYBIERZ')}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {settingsTab === 'basic' && (
+        <>
       {/* Interface Language (PL / EN) Card */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-5 sm:p-6 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -925,7 +1010,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           );
         })()}
       </div>
+        </>
+      )}
 
+      {settingsTab === 'advanced' && (
+        <>
       {/* 1-Click App Update & GitHub OTA Sync Tile */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
         <div className="flex items-center justify-between px-2">
@@ -949,7 +1038,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
         {!collapsedSections.s22 && <AndroidS22InstallCard />}
       </div>
+        </>
+      )}
 
+      {settingsTab === 'basic' && (
+        <>
       {/* Appearance, Theme Skins, Fonts, Buttons, Colors & Module Visibility Tile */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-4 sm:p-5 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-3">
         <div className="flex items-center justify-between px-2">
@@ -990,7 +1083,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         )}
       </div>
+        </>
+      )}
 
+      {settingsTab === 'advanced' && (
+        <>
       {/* Pillar 1: Groq LPU "Voice Turbo" & Hybrid Gemini <-> Groq Failover Engine */}
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1348,8 +1445,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+        </>
+      )}
 
-      {/* Voice Selection & Speed Settings */}
+      {settingsTab === 'basic' && (
+      /* Voice Selection & Speed Settings */
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1904,8 +2004,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
-      {/* Custom Prompt for AI Buddy Card */}
+      {settingsTab === 'advanced' && (
+      /* Custom Prompt for AI Buddy Card */
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -2235,8 +2337,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+      )}
 
-      {/* Language & Accent Settings */}
+      {/* Language, Accent & Examiner Mode (Basic Tab) + Detailed Threshold Sliders (Advanced Tab) */}
+      {settingsTab === 'basic' && (
       <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -2245,10 +2349,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900 dark:text-white">
-                Akcent i Poziom Językowy (CEFR & Examiner)
+                Akcent, Poziom Językowy (CEFR) i Tryb Egzaminatora
               </h3>
               <p className="text-xs text-slate-500">
-                Wybierz preferowany akcent angielski, poziom zaawansowania oraz rygor egzaminatora.
+                Wybierz preferowany akcent angielski, poziom zaawansowania oraz rygor egzaminatora (działa w AI Buddy, Fiszkach, Klockach Lego oraz w Trybie Kierowcy).
               </p>
             </div>
           </div>
@@ -2257,121 +2361,149 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {!collapsedSections.examiner && (
           <div className="space-y-6 pt-4 border-t border-slate-100 dark:border-slate-800 animate-in fade-in">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="text-xs font-medium text-slate-500 block mb-1.5">
+                  Preferowany Akcent
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(['american', 'british'] as AccentType[]).map(acc => (
+                    <button
+                      key={acc}
+                      onClick={() => onUpdatePreferences({ accent: acc })}
+                      className={`py-3 rounded-xl text-xs font-semibold capitalize border transition-all cursor-pointer ${
+                        preferences.accent === acc
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {acc} English
+                    </button>
+                  ))}
+                </div>
+              </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-medium text-slate-500 block mb-1.5">
-              Preferowany Akcent
-            </label>
-            <div className="grid grid-cols-2 gap-2">
-              {(['american', 'british'] as AccentType[]).map(acc => (
-                <button
-                  key={acc}
-                  onClick={() => onUpdatePreferences({ accent: acc })}
-                  className={`py-3 rounded-xl text-xs font-semibold capitalize border transition-all ${
-                    preferences.accent === acc
-                      ? 'border-indigo-600 bg-indigo-600 text-white'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
-                  }`}
+              <div>
+                <label className="text-xs font-medium text-slate-500 block mb-1.5">
+                  Poziom Zaawansowania
+                </label>
+                <select
+                  value={preferences.level}
+                  onChange={e => onUpdatePreferences({ level: e.target.value as EnglishLevel })}
+                  className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white outline-none focus:border-indigo-600"
                 >
-                  {acc} English
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label className="text-xs font-medium text-slate-500 block mb-1.5">
-              Poziom Zaawansowania
-            </label>
-            <select
-              value={preferences.level}
-              onChange={e => onUpdatePreferences({ level: e.target.value as EnglishLevel })}
-              className="w-full px-4 py-3 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-sm text-slate-900 dark:text-white outline-none focus:border-indigo-600"
-            >
-              {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as EnglishLevel[]).map(lvl => (
-                <option key={lvl} value={lvl}>
-                  {lvl}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Sprint C: Examiner Level Setting in Profile Settings */}
-        <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
-          <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
-              <GraduationCap className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                Tryb Egzaminatora (<code className="font-mono text-xs text-indigo-600">examiner_level</code>)
-              </h4>
-              <p className="text-xs text-slate-500">
-                Steruje rygorem promptu nauczyciela (<code className="font-mono">teachers.ts</code>) oraz progami błędów i skalą ocen w raporcie (<code className="font-mono">analysis.ts</code>).
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            {(['low', 'medium', 'high'] as ExaminerLevel[]).map(lvl => {
-              const meta = EXAMINER_MODIFIERS[lvl];
-              const active = (preferences.examinerLevel || 'medium') === lvl;
-              return (
-                <button
-                  key={lvl}
-                  onClick={() => onUpdatePreferences({ examinerLevel: lvl })}
-                  className={`p-4 rounded-2xl border text-left transition-all space-y-1.5 ${
-                    active
-                      ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 ring-2 ring-indigo-500/20'
-                      : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold">{meta.label}</span>
-                    <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-600 text-white">
+                  {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as EnglishLevel[]).map(lvl => (
+                    <option key={lvl} value={lvl}>
                       {lvl}
-                    </span>
-                  </div>
-                  <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-                    {meta.badge}
-                  </div>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
-                    {meta.description}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
-          <StrictnessThresholdsEditor
-            activeMode={preferences.examinerLevel || 'medium'}
-            thresholds={getResolvedExaminerThresholds(preferences.examinerThresholds)}
-            onChangeThreshold={(mode, nextCfg) => {
-              const current = getResolvedExaminerThresholds(preferences.examinerThresholds);
-              onUpdatePreferences({
-                examinerThresholds: {
-                  ...current,
-                  [mode]: nextCfg,
-                },
-              });
-            }}
-            onResetMode={mode => {
-              const current = getResolvedExaminerThresholds(preferences.examinerThresholds);
-              onUpdatePreferences({
-                examinerThresholds: {
-                  ...current,
-                  [mode]: DEFAULT_EXAMINER_THRESHOLDS[mode],
-                },
-              });
-            }}
-            showModeTabs={false}
-          />
-        </div>
+            <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white">
+                      Tryb Egzaminatora (Łagodny / Standardowy / Surowy)
+                    </h4>
+                    <p className="text-xs text-slate-500">
+                      Steruje rygorem akceptacji wymowy (w tym w module Kierowcy) oraz szczegółowością raportów.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSettingsTab('advanced')}
+                  className="px-3 py-1.5 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 text-xs font-bold hover:bg-amber-100 cursor-pointer"
+                >
+                  🛠️ Kalibruj dokładne progi % w Zaawansowanych →
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {(['low', 'medium', 'high'] as ExaminerLevel[]).map(lvl => {
+                  const meta = EXAMINER_MODIFIERS[lvl];
+                  const active = (preferences.examinerLevel || 'medium') === lvl;
+                  return (
+                    <button
+                      key={lvl}
+                      onClick={() => onUpdatePreferences({ examinerLevel: lvl })}
+                      className={`p-4 rounded-2xl border text-left transition-all space-y-1.5 cursor-pointer ${
+                        active
+                          ? 'border-indigo-600 bg-indigo-50/70 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 ring-2 ring-indigo-500/20'
+                          : 'border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-bold">{meta.label}</span>
+                        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-indigo-600 text-white">
+                          {lvl}
+                        </span>
+                      </div>
+                      <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
+                        {meta.badge}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        {meta.description}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
       </div>
+      )}
+
+      {settingsTab === 'advanced' && (
+      <div className="bg-white dark:bg-slate-900 rounded-3xl p-6 sm:p-8 border border-slate-200/80 dark:border-slate-800 shadow-sm space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 flex items-center justify-center">
+              <GraduationCap className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Zaawansowana Kalibracja Widełek Procentowych Egzaminatora
+              </h3>
+              <p className="text-xs text-slate-500">
+                Ręczne dostosowanie progów procentowych (Zielony / Żółty / Min. pewność STT) dla trybów Łagodny, Standardowy i Surowy.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <StrictnessThresholdsEditor
+          activeMode={preferences.examinerLevel || 'medium'}
+          thresholds={getResolvedExaminerThresholds(preferences.examinerThresholds)}
+          onChangeThreshold={(mode, nextCfg) => {
+            const current = getResolvedExaminerThresholds(preferences.examinerThresholds);
+            onUpdatePreferences({
+              examinerThresholds: {
+                ...current,
+                [mode]: nextCfg
+              }
+            });
+          }}
+          onResetMode={mode => {
+            const current = getResolvedExaminerThresholds(preferences.examinerThresholds);
+            onUpdatePreferences({
+              examinerThresholds: {
+                ...current,
+                [mode]: DEFAULT_EXAMINER_THRESHOLDS[mode]
+              }
+            });
+          }}
+          showModeTabs={true}
+        />
+      </div>
+      )}
     </div>
   );
 };
