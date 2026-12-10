@@ -20,8 +20,8 @@
     "path": "./android-s22.keystore",
     "alias": "fluentbuddy-s22"
   },
-  "appVersionName": "3.26.5",
-  "appVersionCode": 4020,
+  "appVersionName": "3.26.6",
+  "appVersionCode": 4030,
   "shortcuts": [
     {
       "name": "⚡ Espresso 90 sekund",

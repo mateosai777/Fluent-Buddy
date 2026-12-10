@@ -164,15 +164,19 @@ export function saveGitHubConfig(
   patch: Partial<GitHubConfig>
 ): GitHubConfig {
   const current = loadGitHubConfig(rootDir);
+  const patchTokenTrimmed = patch.token !== undefined ? String(patch.token).trim() : '';
   const next: GitHubConfig = {
-    repoUrl: patch.repoUrl !== undefined ? String(patch.repoUrl).trim() : current.repoUrl,
+    repoUrl:
+      patch.repoUrl !== undefined && String(patch.repoUrl).trim()
+        ? String(patch.repoUrl).trim()
+        : current.repoUrl,
     branch:
       patch.branch !== undefined && String(patch.branch).trim()
         ? String(patch.branch).trim()
         : current.branch || 'main',
     token:
-      patch.token !== undefined && String(patch.token).trim() !== '***'
-        ? String(patch.token).trim()
+      patchTokenTrimmed && patchTokenTrimmed !== '***'
+        ? patchTokenTrimmed
         : current.token
   };
   try {
@@ -193,6 +197,105 @@ export function saveGitHubConfig(
     // ignore
   }
   return next;
+}
+
+export async function inspectGitHubTokenPermission(
+  owner: string,
+  repo: string,
+  token: string
+): Promise<{
+  validToken: boolean;
+  hasWriteScope: boolean;
+  login?: string;
+  scopes?: string;
+  defaultBranch?: string;
+  diagnosticMessage?: string;
+}> {
+  const cleanToken = String(token || '').trim();
+  if (!cleanToken) {
+    return {
+      validToken: false,
+      hasWriteScope: false,
+      diagnosticMessage:
+        'Brak tokenu GitHub PAT. Wklej swój Token GitHub PAT (ghp_...) z zaznaczonym uprawnieniem [✓] repo.'
+    };
+  }
+
+  try {
+    const userRes = await fetch('https://api.github.com/user', {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${cleanToken}`
+      },
+      cache: 'no-store'
+    });
+
+    if (userRes.status === 401) {
+      return {
+        validToken: false,
+        hasWriteScope: false,
+        diagnosticMessage:
+          'Podany Token GitHub PAT jest nieprawidłowy lub wygasł (HTTP 401 Bad credentials). Wygeneruj nowy token na GitHubie z zaznaczonym [✓] repo i wklej go w zakładce GitHub.'
+      };
+    }
+
+    const scopesHeader = (userRes.headers.get('x-oauth-scopes') || '').trim();
+    const userData: any = await userRes.json().catch(() => ({}));
+    const login = userData?.login || '';
+
+    // Classic Personal Access Tokens (ghp_...) MUST include 'repo' or 'public_repo' in X-OAuth-Scopes.
+    // Without it, GitHub REST API PUT /contents/... returns HTTP 404 {"message": "Not Found"} and git push returns 403!
+    if (cleanToken.startsWith('ghp_')) {
+      const scopeList = scopesHeader
+        .split(',')
+        .map(s => s.trim().toLowerCase())
+        .filter(Boolean);
+      const hasRepoScope = scopeList.includes('repo') || scopeList.includes('public_repo');
+      if (!hasRepoScope) {
+        return {
+          validToken: true,
+          hasWriteScope: false,
+          login,
+          scopes: scopesHeader || '(brak zaznaczonych uprawnień)',
+          diagnosticMessage: `Twój token GitHub (${cleanToken.slice(0, 8)}... dla konta @${login || owner}) został utworzony BEZ zaznaczonego uprawnienia [✓] repo (obecne uprawnienia tokenu: ${
+            scopesHeader || 'BRAK — token ma tylko odczyt'
+          }). Przez brak uprawnienia „repo” GitHub odrzuca zapis plików komunikatem „Not Found” (404/403). Kliknij przycisk „🔑 Wygeneruj token z [✓] repo (1-Klik)” poniżej, kliknij zielony przycisk „Generate token” na dole strony GitHuba i wklej nowy token!`
+        };
+      }
+    }
+
+    const repoRes = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${cleanToken}`
+      },
+      cache: 'no-store'
+    });
+
+    if (repoRes.status === 404) {
+      return {
+        validToken: true,
+        hasWriteScope: false,
+        login,
+        scopes: scopesHeader,
+        diagnosticMessage: `Nie znaleziono repozytorium „${owner}/${repo}” na GitHubie (HTTP 404 Not Found) lub token nie ma do niego dostępu. Sprawdź nazwę repozytorium (${owner}/${repo}) oraz uprawnienie [✓] repo.`
+      };
+    }
+
+    const repoData: any = await repoRes.json().catch(() => ({}));
+    return {
+      validToken: true,
+      hasWriteScope: true,
+      login,
+      scopes: scopesHeader,
+      defaultBranch: repoData?.default_branch || 'main'
+    };
+  } catch {
+    return {
+      validToken: true,
+      hasWriteScope: true
+    };
+  }
 }
 
 export function parseGitHubOwnerRepo(repoUrl: string): { owner: string; repo: string } | null {
@@ -535,6 +638,7 @@ let activeGitPushPromise: Promise<{
   pushedVersion?: string;
   changedFiles: string[];
   backup?: ReleaseBackupInfo;
+  tokenPermissionError?: boolean;
   message: string;
 }> | null = null;
 
@@ -554,6 +658,7 @@ export async function performGitCommitAndPush(
   pushedVersion?: string;
   changedFiles: string[];
   backup?: ReleaseBackupInfo;
+  tokenPermissionError?: boolean;
   message: string;
 }> {
   if (activeGitPushPromise) {
@@ -583,6 +688,7 @@ async function performGitCommitAndPushInternal(
   pushedVersion?: string;
   changedFiles: string[];
   backup?: ReleaseBackupInfo;
+  tokenPermissionError?: boolean;
   message: string;
 }> {
   const gh = saveGitHubConfig(rootDir, {
@@ -645,6 +751,24 @@ async function performGitCommitAndPushInternal(
     };
   }
 
+  if (gh.token) {
+    const perm = await inspectGitHubTokenPermission(parsedRepo.owner, parsedRepo.repo, gh.token);
+    if (!perm.validToken || !perm.hasWriteScope) {
+      return {
+        success: false,
+        commitHash,
+        pushedToGitHub: false,
+        pushedVersion: currentDiskVer,
+        changedFiles,
+        backup,
+        tokenPermissionError: true,
+        message:
+          perm.diagnosticMessage ||
+          `Token GitHub PAT nie posiada uprawnienia zapisu [✓] repo do repozytorium ${parsedRepo.owner}/${parsedRepo.repo}.`
+      };
+    }
+  }
+
   const remoteHttps = gh.token
     ? `https://x-access-token:${encodeURIComponent(gh.token)}@github.com/${parsedRepo.owner}/${parsedRepo.repo}.git`
     : `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}.git`;
@@ -680,6 +804,12 @@ async function performGitCommitAndPushInternal(
       `https://github.com/${parsedRepo.owner}/${parsedRepo.repo}.git`
     ]).catch(() => {});
 
+    const rawErr = String(err?.stderr || err?.message || 'Błąd autoryzacji').replace(
+      /x-access-token:[^@]+@/g,
+      '***@'
+    );
+    const isPermissionDenied = /403|permission.*denied|not found/i.test(rawErr);
+
     return {
       success: false,
       commitHash,
@@ -687,11 +817,10 @@ async function performGitCommitAndPushInternal(
       pushedVersion: currentDiskVer,
       changedFiles,
       backup,
-      message: `Utworzono kopię zapasową poprzedniego wydania (v${backup.previousVersion} → ${backup.fileName}) i zapisano lokalny commit (${commitHash}), ale push na GitHub (${parsedRepo.owner}/${parsedRepo.repo}) wymaga tokenu PAT: ${String(
-        err?.stderr || err?.message || 'Błąd autoryzacji'
-      )
-        .replace(/x-access-token:[^@]+@/g, '***@')
-        .slice(0, 180)}`
+      tokenPermissionError: isPermissionDenied && Boolean(gh.token),
+      message: isPermissionDenied && gh.token
+        ? `Utworzono kopię zapasową (v${backup.previousVersion}), ale GitHub odrzucił zapis dla obecnego tokenu PAT (${gh.token.slice(0, 8)}...): brak zaznaczonego uprawnienia [✓] repo (lub Contents: Read & write). Kliknij przycisk „🔑 Wygeneruj token z [✓] repo (1-Klik)” poniżej i wklej nowy token!`
+        : `Utworzono kopię zapasową poprzedniego wydania (v${backup.previousVersion} → ${backup.fileName}) i zapisano lokalny commit (${commitHash}), ale push na GitHub (${parsedRepo.owner}/${parsedRepo.repo}) wymaga tokenu PAT z uprawnieniem [✓] repo: ${rawErr.slice(0, 180)}`
     };
   }
 }

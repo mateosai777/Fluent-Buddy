@@ -26,6 +26,17 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.26.6',
+    date: '10.12.2026',
+    build: '4030 (101226-0318)',
+    title: 'Diagnostyka uprawnień Tokenu GitHub PAT (eliminacja błędu „Not Found” przy braku zaznaczonego zakresu [✓] repo) oraz generator tokenu 1-Klik',
+    changes: [
+      'Wykryto i wyeliminowano przyczynę komunikatu „Not Found” podczas wysyłki na GitHub: klasyczny token GitHub PAT (ghp_...) wygenerowany bez zaznaczenia pola [✓] repo posiada pusty nagłówek X-OAuth-Scopes (tylko odczyt), przez co GitHub REST API na zapytania zapisu PUT zwraca kod HTTP 404 „Not Found”.',
+      'Dodano automatyczną weryfikację uprawnień zapisu tokenu (X-OAuth-Scopes: repo) przed wysyłką oraz przycisk 1-Klik otwierający generator tokenu na GitHubie z automatycznie zaznaczonym uprawnieniem [✓] repo.',
+      'Zabezpieczono konfigurację serwera przed przypadkowym nadpisaniem zapisanego tokenu pustym ciągiem znaków.'
+    ]
+  },
+  {
     version: '3.26.5',
     date: '10.12.2026',
     build: '4020 (101226-0159)',
@@ -739,17 +750,56 @@ export const AppUpdateCard: React.FC = () => {
       token: string,
       silent = false
     ): Promise<{ commitHash: string; pushedCount: number; backedUpVersion: string }> => {
-      if (!token) {
+      const cleanToken = String(token || '').trim();
+      if (!cleanToken) {
+        setShowGitHubConfig(true);
         throw new Error(
-          'Aby wysłać pliki na GitHub (mateosai777/Fluent-Buddy), wklej swój Token GitHub PAT (zaczynający się od ghp_...).'
+          'Aby wysłać pliki na GitHub (mateosai777/Fluent-Buddy), wklej swój Token GitHub PAT (zaczynający się od ghp_...) z zaznaczonym uprawnieniem [✓] repo.'
         );
       }
 
       const headers: Record<string, string> = {
         Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
+        Authorization: `Bearer ${cleanToken}`,
         'Content-Type': 'application/json'
       };
+
+      // Pre-flight check: verify token validity & write scopes (X-OAuth-Scopes: repo) BEFORE sending PUT requests
+      try {
+        const userRes = await fetch('https://api.github.com/user', {
+          headers,
+          cache: 'no-store'
+        });
+        if (userRes.status === 401) {
+          setShowGitHubConfig(true);
+          throw new Error(
+            'Podany Token GitHub PAT jest nieprawidłowy lub wygasł (HTTP 401 Bad credentials). Wygeneruj nowy token z zaznaczonym [✓] repo i wklej go poniżej.'
+          );
+        }
+        const scopesHeader = (userRes.headers.get('x-oauth-scopes') || '').trim();
+        const userData = await userRes.json().catch(() => ({}));
+        const login = userData?.login || owner;
+
+        if (cleanToken.startsWith('ghp_')) {
+          const scopeList = scopesHeader
+            .split(',')
+            .map(s => s.trim().toLowerCase())
+            .filter(Boolean);
+          const hasRepoScope = scopeList.includes('repo') || scopeList.includes('public_repo');
+          if (!hasRepoScope) {
+            setShowGitHubConfig(true);
+            throw new Error(
+              `Twój token GitHub (${cleanToken.slice(0, 8)}... dla konta @${login}) został utworzony BEZ zaznaczonego uprawnienia [✓] repo (obecne uprawnienia: ${
+                scopesHeader || 'BRAK — tylko odczyt'
+              }). Przez brak uprawnienia „repo” GitHub odrzuca zapis plików komunikatem „Not Found” (404). Kliknij poniżej przycisk „🔑 Wygeneruj token z [✓] repo (1-Klik)”, przewiń na dół strony GitHuba, kliknij zielony przycisk „Generate token” i wklej nowy token!`
+            );
+          }
+        }
+      } catch (preErr: any) {
+        if (preErr?.message && /Token GitHub|uprawnienia|repo/i.test(preErr.message)) {
+          throw preErr;
+        }
+      }
 
       const putGitHubFile = async (repoPath: string, base64Content: string, message: string) => {
         const apiUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${repoPath}`;
@@ -794,8 +844,20 @@ export const AppUpdateCard: React.FC = () => {
           }
 
           const errData = await putRes.json().catch(() => ({}));
-          lastErrMessage =
+          const rawMsg =
             errData.message || `GitHub API HTTP ${putRes.status} podczas wysyłania ${repoPath}`;
+
+          // Translate GitHub's 404 "Not Found" / 403 on write operations into a clear Polish diagnostic
+          if (putRes.status === 404 || putRes.status === 403 || /^not found$/i.test(String(rawMsg).trim())) {
+            setShowGitHubConfig(true);
+            lastErrMessage = `GitHub odrzucił zapis pliku (${putRes.status} Not Found) — Twój Token GitHub PAT (${cleanToken.slice(
+              0,
+              8
+            )}...) nie ma zaznaczonego uprawnienia zapisu [✓] repo (lub dla tokenu fine-grained: Contents → Read and write). Kliknij poniżej „🔑 Wygeneruj token z [✓] repo (1-Klik)” i wklej nowy token.`;
+            throw new Error(lastErrMessage);
+          }
+
+          lastErrMessage = rawMsg;
 
           // If GitHub returned 409 Conflict or 422 ("is at ... but expected ..."), wait briefly and re-fetch latest SHA
           if (
@@ -1618,6 +1680,19 @@ export const AppUpdateCard: React.FC = () => {
         return;
       }
 
+      // If server detected that the token lacks [✓] repo write permission (or is invalid), open GitHub panel immediately and show the exact fix
+      if (data.tokenPermissionError) {
+        setShowGitHubConfig(true);
+        setResultMessage({
+          type: 'error',
+          text:
+            data.message ||
+            'Twój Token GitHub PAT nie posiada zaznaczonego uprawnienia [✓] repo (dlatego GitHub zwraca „Not Found”). Wygeneruj nowy token z zaznaczonym [✓] repo i wklej go poniżej.'
+        });
+        await fetchUpdateStatus(false);
+        return;
+      }
+
       // If git cli push did not push (e.g. token only in browser or git cli blocked), push directly via GitHub REST API in the same single click
       if (githubToken.trim()) {
         const pushed = await pushBundledFilesDirectlyToGitHubApi(
@@ -1645,6 +1720,7 @@ export const AppUpdateCard: React.FC = () => {
       });
       await fetchUpdateStatus(false);
     } catch (err: any) {
+      setShowGitHubConfig(true);
       setResultMessage({
         type: 'error',
         text: err?.message || 'Nie udało się wysłać zmian na GitHub.'
@@ -1933,7 +2009,7 @@ export const AppUpdateCard: React.FC = () => {
 
       {resultMessage && (
         <div
-          className={`p-4 rounded-2xl border text-xs space-y-2 ${
+          className={`p-4 rounded-2xl border text-xs space-y-2.5 ${
             resultMessage.type === 'success'
               ? 'bg-emerald-50/90 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800 text-emerald-950 dark:text-emerald-200'
               : resultMessage.type === 'error'
@@ -1941,26 +2017,40 @@ export const AppUpdateCard: React.FC = () => {
               : 'bg-amber-50/90 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200'
           }`}
         >
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-start gap-2 font-bold">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+            <div className="flex items-start gap-2 font-bold leading-relaxed">
               {resultMessage.type === 'success' ? (
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
               ) : (
-                <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <AlertCircle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
               )}
               <span>{resultMessage.text}</span>
             </div>
 
-            {restartCountdown !== null && (
-              <button
-                type="button"
-                onClick={triggerApplicationRestart}
-                className="px-3 py-1 rounded-xl bg-emerald-600 text-white font-extrabold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
-              >
-                <RotateCcw className="w-3 h-3" />
-                <span>Restart ({restartCountdown}s)</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {resultMessage.type !== 'success' &&
+                /repo|token|not found|uprawnie/i.test(resultMessage.text) && (
+                  <a
+                    href="https://github.com/settings/tokens/new?scopes=repo&description=Fluent-Buddy-OTA"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] flex items-center gap-1.5 shadow-sm transition-colors"
+                  >
+                    <span>🔑 Wygeneruj token z [✓] repo (1-Klik)</span>
+                  </a>
+                )}
+
+              {restartCountdown !== null && (
+                <button
+                  type="button"
+                  onClick={triggerApplicationRestart}
+                  className="px-3 py-1 rounded-xl bg-emerald-600 text-white font-extrabold text-[11px] flex items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Restart ({restartCountdown}s)</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {updatedFilesList.length > 0 && (
@@ -2003,8 +2093,8 @@ export const AppUpdateCard: React.FC = () => {
               </h4>
               <p className="text-[11px] text-slate-500 dark:text-slate-400">
                 {isEn
-                  ? 'Provide your GitHub repository (e.g. username/fluent-buddy) and Personal Access Token to push every build directly to GitHub so your Android phone sees the update immediately.'
-                  : 'Podaj adres swojego repozytorium GitHub (mateosai777/Fluent-Buddy) oraz Token GitHub PAT (ghp_...), aby każda nowa wersja była automatycznie wysyłana na GitHub i natychmiast widoczna w telefonie.'}
+                  ? 'Provide your GitHub repository (e.g. username/fluent-buddy) and Personal Access Token with [✓] repo scope checked to push every build directly to GitHub.'
+                  : 'Podaj adres repozytorium GitHub (mateosai777/Fluent-Buddy) oraz Token GitHub PAT (ghp_...) z zaznaczonym uprawnieniem [✓] repo (bez zaznaczonego [✓] repo GitHub zwraca „Not Found”).'}
               </p>
             </div>
 
@@ -2043,9 +2133,19 @@ export const AppUpdateCard: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                {isEn ? 'GitHub Token (PAT for Push)' : 'Token GitHub PAT (do wysyłania Push)'}
-              </label>
+              <div className="flex items-center justify-between gap-1 mb-1">
+                <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300">
+                  {isEn ? 'GitHub Token (PAT with [✓] repo)' : 'Token GitHub PAT (z zaznaczonym [✓] repo)'}
+                </label>
+                <a
+                  href="https://github.com/settings/tokens/new?scopes=repo&description=Fluent-Buddy-OTA"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[10px] font-extrabold text-indigo-600 dark:text-indigo-400 hover:underline"
+                >
+                  🔑 Generator tokenu [✓] repo ↗
+                </a>
+              </div>
               <input
                 type="password"
                 value={githubToken}
@@ -2053,7 +2153,7 @@ export const AppUpdateCard: React.FC = () => {
                   setGithubToken(e.target.value);
                   persistGitHubConfig(githubRepo, githubBranch, e.target.value);
                 }}
-                placeholder="ghp_... (zapisywany automatycznie)"
+                placeholder="ghp_... (z uprawnieniem [✓] repo)"
                 className="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white font-mono outline-none focus:border-indigo-600"
               />
             </div>
@@ -2070,6 +2170,15 @@ export const AppUpdateCard: React.FC = () => {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
+              <a
+                href="https://github.com/settings/tokens/new?scopes=repo&description=Fluent-Buddy-OTA"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold flex items-center gap-1.5 transition-colors"
+              >
+                <span>🔑 1. Otwórz GitHub z zaznaczonym [✓] repo</span>
+              </a>
+
               <button
                 type="button"
                 onClick={handlePushToGitHub}
@@ -2084,7 +2193,7 @@ export const AppUpdateCard: React.FC = () => {
                       : 'Backup poprzedniej wersji i wysyłanie na GitHub...'
                     : isEn
                     ? 'Backup Previous Release & Push to GitHub'
-                    : 'Kopia poprzedniego wydania + Wyślij na GitHub'}
+                    : '2. Kopia poprzedniego wydania + Wyślij na GitHub'}
                 </span>
               </button>
             </div>
