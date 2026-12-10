@@ -1,0 +1,136 @@
+{
+  "version": "3.26.6",
+  "buildNumber": 4030,
+  "buildLabel": "101226-0318",
+  "builtAt": "2026-12-10T11:31:27.689Z",
+  "commitHash": "74accf2",
+  "githubRepo": "mateosai777/Fluent-Buddy",
+  "githubBranch": "main",
+  "files": [
+    {
+      "path": "apple-touch-icon.png",
+      "sha256": "462c71ef4c8c707c6fa726c151167cb182670e09ec48a64f9118a795ffc151a7",
+      "size": 1844
+    },
+    {
+      "path": "assets/AnalyticsView-CRvQwWWY.js",
+      "sha256": "b723d03a143afe20d1a2a003effc9f3acb9d7fc8b63fddb92cece9e1ccdba9ba",
+      "size": 42768
+    },
+    {
+      "path": "assets/CustomTopicsView-CmCypwG2.js",
+      "sha256": "8eab3f64682d511f0341b377862bb934d061866bc8dd89f18a8788b43788a1e8",
+      "size": 8642
+    },
+    {
+      "path": "assets/ScenariosView-BIA-zXVt.js",
+      "sha256": "2a942206b02f47d072647d7435c9c0dfb66347852dc860036ca331e53d111302",
+      "size": 21000
+    },
+    {
+      "path": "assets/SettingsView-Dj-hMg1l.js",
+      "sha256": "dc23d850eff8f7ab832d02dcda820186a0f2de5f50d4c4af882bdee1f181a255",
+      "size": 222638
+    },
+    {
+      "path": "assets/aiService-DBFzpi4p.js",
+      "sha256": "6b3911967b398c79965debb2ffa9380bfebf2c4d35f67ce8d56a5af4feea5f3a",
+      "size": 69114
+    },
+    {
+      "path": "assets/index-BBHaFZNr.css",
+      "sha256": "94a60d84f51574afd8872b56f658ace3a1677e4a454c6b0b5a3e94119b002caa",
+      "size": 156116
+    },
+    {
+      "path": "assets/index-BvNOLCgx.js",
+      "sha256": "7b49a63f45c998d6ecfca890794db01b0f172b9cd08acc1a608b8db104611484",
+      "size": 1021081
+    },
+    {
+      "path": "icon.svg",
+      "sha256": "c632e143c1b4f171bacd185f0728a72705bd8f33f5e3f796d8e9a438e1ac9252",
+      "size": 480
+    },
+    {
+      "path": "index.html",
+      "sha256": "5b26f4e71d783dd500f7d832427cd17d3f0194cf7e5d1b4b62dd013b12bc7d0a",
+      "size": 1674
+    },
+    {
+      "path": "manifest.webmanifest",
+      "sha256": "fa067052dba331d260c75363e9db8ae239a72b5fa146eaa548b8179936fcc952",
+      "size": 1624
+    },
+    {
+      "path": "pwa-192x192.png",
+      "sha256": "3355b26929fc433b4e32b558f23aa5df7ec8b50b93e04c46560445632eaf1532",
+      "size": 2026
+    },
+    {
+      "path": "pwa-512x512.png",
+      "sha256": "bd4b5bf33fbf636c1863fed057608f89af8bc1ec94ebd9e91d44cb1f4aad4926",
+      "size": 8532
+    },
+    {
+      "path": "pwa-maskable-512x512.png",
+      "sha256": "c3e9986ce78fd08374bb7de48b33a2a8ef4d8e5bcd6b1653cc0427bd09fdfa6c",
+      "size": 8478
+    },
+    {
+      "path": "registerSW.js",
+      "sha256": "28491d2c4a425a4534aa485dacc68fb07fd0373d559f59b5e5dbcd823710759e",
+      "size": 348
+    },
+    {
+      "path": "src/assets/images/avatar_alex_friendly_1795600143981.jpg",
+      "sha256": "df5f9acce5b3e33f5027d9dc4e56679db53ba5926bc22c7721cadd870cd8a7f1",
+      "size": 662254
+    },
+    {
+      "path": "src/assets/images/avatar_sarah_native_1795600143441.jpg",
+      "sha256": "2ffdc7dfbb2c5bb37239fbdc5e699f54f017b0e1901c727baa15426ed4e6bdc3",
+      "size": 697758
+    },
+    {
+      "path": "src/assets/images/real_vc_wariant_a_1796821481939.jpg",
+      "sha256": "cfc548571bfd452a7d60c9f1f868d1fdc9b6f02574ae7b6f951a3021d5edae15",
+      "size": 659463
+    },
+    {
+      "path": "src/assets/images/real_vc_wariant_b_1796821487316.jpg",
+      "sha256": "d647206c31370df4b7180312bf5b940bb6640c69bfd317040478e160b15a2342",
+      "size": 666286
+    },
+    {
+      "path": "src/assets/images/real_vc_wariant_b_v2_1796823672843.jpg",
+      "sha256": "610d750e5b49695d4e63c7a610bef4a13a8c41700618fdc800416ae07f18b096",
+      "size": 685154
+    },
+    {
+      "path": "src/assets/images/wariant_a_cockpit_1796820935191.jpg",
+      "sha256": "30d4cafd5be41642db5ce8155aef4620229d34ab8ddd0bfbd360d96279884a3c",
+      "size": 650909
+    },
+    {
+      "path": "src/assets/images/wariant_b_cockpit_1796820935647.jpg",
+      "sha256": "9135ad29de6b9048e4f31fd246097ee7bbfd651d4a51dac13302b68d96102f8a",
+      "size": 658710
+    },
+    {
+      "path": "sw.js",
+      "sha256": "e6e1351584289fbe965ecedcff625fb153d52f1d2e744db0e1876c38f658aa0b",
+      "size": 1784
+    },
+    {
+      "path": "twa-manifest.json",
+      "sha256": "ba02633dbc105a806051ae541466da2d6f75403ca3daaff52315837667d75fc8",
+      "size": 2698
+    },
+    {
+      "path": "workbox-9c191d2f.js",
+      "sha256": "04b086f1b2f4215ee4b659a7bc9c76162894abdb43fa876247bc7c0bd6fd1c37",
+      "size": 15112
+    }
+  ]
+}
