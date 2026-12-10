@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="espresso_90s"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_espresso_short"
+        android:shortcutLongLabel="@string/shortcut_espresso_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.fluentbuddy.s22"
+            android:targetClass="app.fluentbuddy.s22.MainActivity"
+            android:data="https://fluentbuddy.local/?action=espresso" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="ai_buddy"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_buddy_short"
+        android:shortcutLongLabel="@string/shortcut_buddy_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.fluentbuddy.s22"
+            android:targetClass="app.fluentbuddy.s22.MainActivity"
+            android:data="https://fluentbuddy.local/?tab=buddy" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="audio_coach"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_audio_short"
+        android:shortcutLongLabel="@string/shortcut_audio_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.fluentbuddy.s22"
+            android:targetClass="app.fluentbuddy.s22.MainActivity"
+            android:data="https://fluentbuddy.local/?action=audiocoach" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="phrasebook"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_phrases_short"
+        android:shortcutLongLabel="@string/shortcut_phrases_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.fluentbuddy.s22"
+            android:targetClass="app.fluentbuddy.s22.MainActivity"
+            android:data="https://fluentbuddy.local/?tab=phrasebook" />
+    </shortcut>
+</shortcuts>
