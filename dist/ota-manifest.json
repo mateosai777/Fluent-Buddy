@@ -2,8 +2,8 @@
   "version": "3.27.0",
   "buildNumber": 4070,
   "buildLabel": "161226-1147",
-  "builtAt": "2026-12-16T19:52:24.611Z",
-  "commitHash": "7674a5a",
+  "builtAt": "2026-12-16T20:12:39.210Z",
+  "commitHash": "010c0ef",
   "githubRepo": "mateosai777/Fluent-Buddy",
   "githubBranch": "main",
   "files": [
@@ -13,23 +13,23 @@
       "size": 1844
     },
     {
-      "path": "assets/AnalyticsView-DWFu-6pD.js",
-      "sha256": "93adc47a1b8ba253556a83b42173c3b81fde2db4e1a9750658851e8a17d79c8f",
+      "path": "assets/AnalyticsView-Cb0IhswL.js",
+      "sha256": "76f2ff0075c39717879a488a23fae94884898202831fe23dfbc95c3c95eab4ab",
       "size": 42768
     },
     {
-      "path": "assets/CustomTopicsView-mE6ZSmCp.js",
-      "sha256": "9538e59db4ef9162d0fb890830aab3fefca370bc1ff9611552c3f656feebdd48",
+      "path": "assets/CustomTopicsView-7HS5roK3.js",
+      "sha256": "4ee9afee2b488bbf4cfcf053f16502b5292f65d6f121945aa76d990a14100cb4",
       "size": 8642
     },
     {
-      "path": "assets/ScenariosView-B54fKOff.js",
-      "sha256": "065a8ca08fb9f4de413136ae239b2d4c05dbab6e1591c487f70e299b48680517",
+      "path": "assets/ScenariosView-BtkxTl_G.js",
+      "sha256": "7c6f83031b99b67143a3fbaa371ebc833b8589d07140feaa83845ceb7dc06d5e",
       "size": 21000
     },
     {
-      "path": "assets/SettingsView-KuWBuTZO.js",
-      "sha256": "35381d675f50cd6dc457bb77aaa621e550b7579db417fc8cdbc54b788f072890",
+      "path": "assets/SettingsView-DsoROwRA.js",
+      "sha256": "3143aecd40186161a5c5ba8df5f21c7b236fff492afac73f94aba917e3326f4a",
       "size": 227566
     },
     {
@@ -38,14 +38,14 @@
       "size": 69114
     },
     {
+      "path": "assets/index-8Xf9d6mN.js",
+      "sha256": "07f503bf7c2f2c5f1d6e160b20f5712bfab9aadedf4d1ad40a41fbba00ff15d6",
+      "size": 1087069
+    },
+    {
       "path": "assets/index-ByYBfM27.css",
       "sha256": "926b2f078ea19391f6e3c705cad605447a093204568b9aea952fd6f17d236e95",
       "size": 160763
-    },
-    {
-      "path": "assets/index-gtpzQv55.js",
-      "sha256": "a503abda08da0bc7be25998b1982aef4e70586bb864414bd296032bd4cbe83dd",
-      "size": 1046963
     },
     {
       "path": "icon.svg",
@@ -54,7 +54,7 @@
     },
     {
       "path": "index.html",
-      "sha256": "ec8cc16130a47cde68b8cd8cda787c651ff1b4a647d973d3ff7f306c63ffb337",
+      "sha256": "9d17bd0d465b0d7f580b1fa3af420229492621f85dfe36a4f64da472b73a8f7d",
       "size": 1674
     },
     {
@@ -119,7 +119,7 @@
     },
     {
       "path": "sw.js",
-      "sha256": "5890b3827a7510aebe951892ef32b1fb618381efdf9382c2e816cbcdb593f902",
+      "sha256": "02cbbda1abd8284ccfd9f0bab8bb33bd4f6132657093c3e3a2bdd7a2e2ce7c93",
       "size": 1784
     },
     {
