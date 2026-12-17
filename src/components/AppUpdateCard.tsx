@@ -26,6 +26,18 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.27.1',
+    date: '17.12.2026',
+    build: '4080 (171226-1148)',
+    title: 'Pełne raporty tras Trenera Interaktywnego w „Raporty i Postępy” (z dokładnym zapisem mowy STT), osobne losowanie bez powtórek w kolejnych seriach oraz rozdzielona pamięć trybów',
+    changes: [
+      'Raporty z tras „Trenera Interaktywnego” w zakładce Raporty („Raporty i Postępy”): każda zakończona lub przerwana trasa automatycznie zapisuje szczegółową sesję (w tym dokładne słowa wykryte przez mikrofon w 1. próbie i próbach korekcyjnych 0.95x / 0.80x, wynik %, WPM, błędy, zaliczone synonimy oraz użyte Kotwice Pamięciowe).',
+      'Podgląd po zakończonej trasie w Trybie samochodowym: dodano kartę „Co wykrył mikrofon w tej trasie”, potwierdzenie zapisu oraz przycisk 1-Klik „OTWÓRZ W RAPORTACH”, a w samym widoku Raportu (ReportView) dodano filtry wyników (Wszystkie, 1. próba, Synonim, Po korekcie, Do powtórki) i przyciski odsłuchu/dodania do zwrotów.',
+      'Rozdzielenie historii przerobionych zwrotów i losowanie bez powtórek: „Trener Interaktywny” i „Radio w trasie” prowadzą własne oddzielne listy zaliczonych zwrotów, zapis następuje dopiero po ukończeniu próby (pominięte zwroty wracają do nauki), a pełne tasowanie Fisher–Yates wszystkich warstw kolejki eliminuje powtarzanie tych samych zdań między kolejnymi seriami.',
+      'Dodano wskaźnik trybu powtórki po opanowaniu 100% wybranej puli oraz poprawiono literówki w interfejsie Trybu samochodowego.'
+    ]
+  },
+  {
     version: '3.27.0',
     date: '16.12.2026',
     build: '4070 (161226-1147)',

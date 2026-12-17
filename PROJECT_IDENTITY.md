@@ -2,12 +2,12 @@
 
 > **Nazwa aplikacji:** Fluent Buddy – AI English Speaking Coach  
 > **Identyfikator Apletu (Applet ID):** `a29ff582-22cd-4735-bce4-1c4fa047887d`  
-> **Wersja specyfikacji:** `v3.27.0` (Build `4070`, `APP_BUILD_LABEL = '161226-1147'`)  
-> **Ostatnia aktualizacja:** `2026-12-16`  
+> **Wersja specyfikacji:** `v3.27.1` (Build `4080`, `APP_BUILD_LABEL = '171226-1148'`)  
+> **Ostatnia aktualizacja:** `2026-12-17`  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))  
 > **Powiązane dokumenty identyfikacyjne:**  
 > - [`/CLAUDE.md`](./CLAUDE.md) — Instrukcje systemowe, inwarianty architektoniczne i protokół odtworzenia aplikacji 1:1 dla AI  
-> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–26) + Instrukcja Odtworzenia Krok po Kroku  
+> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–27) + Instrukcja Odtworzenia Krok po Kroku  
 > - [`/README.md`](./README.md) — Przewodnik konfiguracji użytkownika, 6 Filarów Szybkiej Nauki, Trybu Samochodowego i personalizacji promptów  
 > - [`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md) — Instrukcja instalacji `FluentBuddy-Android.apk` na Samsung Galaxy S22 oraz aktywacji w Android Auto (Audi A4 B9.5 2023 MIB3)  
 > - [`/install.md`](./install.md) — Instrukcja instalacji PWA (Desktop, Android APK, iOS)
@@ -383,9 +383,10 @@ Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRa
 | `fluent_buddy_phrases` | `localStorage` | `App.tsx` | Tablica `PhraseItem[]` (890 wbudowanych zwrotów + własne zwroty użytkownika + słowa PL→EN z rozmów i raportów) wraz z polami SRS (`status`, `correctUses`, `srsIntervalDays`, `nextReviewAt`, `lastPracticedAt`) oraz licznikiem pasywnego osłuchania w trybie Radio w trasie (`passiveExposureCount`, `lastPassiveExposureAt`). |
 | `fluent_buddy_car_memory_hooks_v1` | `localStorage` | `CarDriverView.tsx` | Pamięć podręczna AI wygenerowanych wskazówek (*Kotwica Pamięciowa* / *Polska Pułapka*) odczytywanych głosowo po 2. nieudanej próbie przed wolniejszym wzorcem `0.80x`. |
 | `fluent_buddy_car_radio_personalization_v1` | `localStorage` | `CarDriverView.tsx` | Pełna konfiguracja trybów jazdy (*Trener Interaktywny* / *Radio w trasie*), czasów pauzy/odpowiedzi, długości trasy, wstępów PL, wariantu Virtual Cockpit i opcji wygaszenia OLED. |
+| `fluent_buddy_car_interactive_seen_ids_v1` / `fluent_buddy_car_radio_seen_ids_v1` / `fluent_buddy_car_mode_seen_ids_v1` | `localStorage` | `CarDriverView.tsx` | Oddzielone dla *Trenera Interaktywnego* i *Radia w trasie* listy ID ukończonych zwrotów (plus wspólna pamięć resetu) gwarantujące brak powtórek w kolejnej serii dopóki w puli są nieprzerobione zwroty. |
 | `fluent_buddy_stats` | `localStorage` | `App.tsx` | Obiekt `DailyStats`: `streakDays`, `minutesToday`, `phrasesMastered`, `conversationsCompleted`, `confidenceScore`, `lastActiveDate` (`YYYY-MM-DD`). |
 | `fluent_buddy_topics` | `localStorage` | `App.tsx` | Tablica `CustomTopicItem[]` wygenerowanych przez AI własnych tematów rozmów. |
-| `fluent_buddy_sessions` | `localStorage` | `App.tsx` | Tablica `ConversationSession[]` z pełnymi raportami, transkryptami i wynikami Language Analyst. |
+| `fluent_buddy_sessions` | `localStorage` | `App.tsx` | Tablica `ConversationSession[]` z pełnymi raportami, transkryptami, wynikami Language Analyst oraz zapisami tras Trenera Interaktywnego (`carDriveBreakdown`). |
 | `fluent_buddy_scenarios` | `localStorage` | `App.tsx` | Tablica 40 scenariuszy konwersacyjnych `ScenarioItem[]` (po 10 na poziom `A1`, `A2`, `B1`, `B2`). |
 | `fluent_buddy_hide_english` | `localStorage` | `PhrasebookView.tsx` | Flaga `"1"` / `"0"` stanu suwaka *„Ukryj angielski zwrot”* w Moich Zwrotach. |
 | `fluent_buddy_active_chat` | `sessionStorage` | `App.tsx` | Tablica ostatnich 50 wiadomości `ConversationMessage[]` bieżącej rozmowy z AI Buddy (chroni czat przy przełączaniu zakładek). |
@@ -427,9 +428,9 @@ Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRa
 
 ---
 
-## 7. Plan Aplikacji, Status Modułów (Etapy 1–26) i Instrukcja Odtworzenia 1:1
+## 7. Plan Aplikacji, Status Modułów (Etapy 1–27) i Instrukcja Odtworzenia 1:1
 
-### 7.1. Status Zrealizowanych Modułów (Etapy 1–26 — 100% UKOŃCZONE w `v3.27.0`, Build `4070`)
+### 7.1. Status Zrealizowanych Modułów (Etapy 1–27 — 100% UKOŃCZONE w `v3.27.1`, Build `4080`)
 - [x] **Moduł 1:** Responsywny interfejs Mobile-First + Dark Mode + Dwujęzyczność (`PL` / `EN`) + **Studio Wyglądu (`AppearanceSettingsCard.tsx`)** z 7 skórkami, własnymi kolorami RGB/HEX, suwakami czcionek oraz konfiguracją widoczności i kolejności zakładek na dolnym pasku nawigacji (`bottomNavIds`, w tym przełącznik zakładki `🚗 Kierowca` bez zduplikowanego baneru nagłówkowego).
 - [x] **Moduł 2:** Czat AI Buddy ze streamingiem SSE, kolejką TTS zdanie po zdaniu, czystym nagrywaniem 16 kHz WAV + VAD, suwakiem ciszy `1,0s–6,0s`, przyciskiem **Mikrofon na stałe**, klikalnymi słowami do powtórek, tłumaczem dymków oraz **Dwutorową Poprawą Błędów na Żywo (`POST /api/buddy/realtime-correction`)** z uczciwą akceptacją synonimów o tym samym sensie.
 - [x] **Moduł 3:** Silnik Gentle Word Recovery (słownik 230+ słów + 890 zwrotów + równoległy detektor AI Groq 8B / Gemini) z kartą „Chodziło Ci o...”, mikro-drillem głosowym **„🎙️ Powtórz” (Say It Right)** i automatycznym zapisem do SRS.
@@ -446,21 +447,22 @@ Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRa
   5. **Filar 5 (`enablePillar5Espresso90s`):** **„⚡ Espresso 90 sekund” (1-Kliknięciowy Sprint Głosowy na Dashboardzie)** w `DashboardView.tsx`, `DailyPracticeView.tsx` i `FastTalkChallenge.tsx`.
   6. **Filar 6 (`enablePillar6MemoryHooks`):** **„🧠 Kotwica Pamięciowa AI, Rytm Oddechowy & Pułapka Polaka”** w `PhraseLowFrictionDrawer.tsx` oraz endpoint `POST /api/buddy/phrase-memory-hook`.
 - [x] **Moduł 10 (Etapy 20–21, 24 — Natywny Kontener Android APK, System GitHub OTA, Praca w Tle i `STREAM_MUSIC`):**
-  - Jedno źródło prawdy o wersji w `src/version.ts` (`APP_VERSION = '3.27.0'`, `APP_BUILD_NUMBER = 4070`, `APP_BUILD_LABEL = '161226-1147'`).
+  - Jedno źródło prawdy o wersji w `src/version.ts` (`APP_VERSION = '3.27.1'`, `APP_BUILD_NUMBER = 4080`, `APP_BUILD_LABEL = '171226-1148'`).
   - Kompilator `/android-apk/build-apk.sh` budujący i podpisujący `public/FluentBuddy-Android.apk` (`package="app.fluentbuddy.s22"`) za pomocą AAPT2, D8 i `apksigner` z trwałym kluczem `/android-apk/release-keystore.jks`, publikujący manifest `/public/version.json` i tworzący archiwum `/backups/releases/`.
   - Natywne sterowanie głośnością przyciskami bocznymi Samsunga S22 na kanale `AudioManager.STREAM_MUSIC`, przekierowanie pobierania `.apk` do zewnętrznej przeglądarki Androida, pełny `Foreground Service` + `webView.resumeTimers()` oraz silnik timerów Web Worker (`src/utils/backgroundTimer.ts`) do nieprzerwanej pracy po zablokowaniu ekranu.
-- [x] **Moduł 11 (Etapy 22–26 — Tryb Samochodowy „Kierowca” `CarDriverView.tsx`, Android Auto Audi A4 B9.5 2023 MIB3, „Radio w trasie” & Etap 1 Quick Wins):**
+- [x] **Moduł 11 (Etapy 22–27 — Tryb Samochodowy „Kierowca” `CarDriverView.tsx`, Android Auto Audi A4 B9.5 2023 MIB3, „Radio w trasie”, Quick Wins & Raporty Tras):**
   - **Atomowa synchronizacja głos-ekran (`runIdRef` + `activeHudEntry`), Wariant B na Virtual Cockpit i Info o trybach:** tekst na ekranie zmienia się dopiero w ułamku sekundy przed wywołaniem TTS; czytelny układ 1–4 bez zduplikowanych opcji czasu oraz przycisk `Info o trybach` rozwijający pełną instrukcję każdego trybu.
   - **Quick Win #1 — Rozdzielenie SRS dla „Radia w trasie” vs „Trenera Interaktywnego”:** bierne słuchanie w `Radio w trasie` inkrementuje wyłącznie `passiveExposureCount` / `lastPassiveExposureAt` (*„Osłuchano w Radiu: X×”* w Moich Zwrotach) bez przesuwania kalendarza SRS i bez oznaczania zwrotu jako `Mastered`. Po zakończonej jeździe przycisk **`„ZALICZ TERAZ GŁOSEM W TRENERZE (N)”`** pozwala natychmiast przetestować odsłuchane zwroty mówieniem.
   - **Quick Win #2 — Akceptacja synonimów w Trybie samochodowym (`POST /api/buddy/car-synonym-check`):** gdy lokalne dopasowanie słów wypadnie poniżej progu, szybka ocena semantyczna (limit `4.5 s`) zalicza wypowiedź o tym samym znaczeniu bez 3 karnych rund powtórek i odtwarza raz docelowy zwrot z fiszki jako ciekawostkę.
   - **Quick Win #3 — Głosowe „Kotwice Pamięciowe” i „Polska Pułapka” po 2. nieudanej próbie (`buildSpokenCarMemoryCuePl`):** przed wolniejszym tempem `0.80x` na `attempt === 2` lektor PL wypowiada krótkie 4–6-sekundowe zdanie z lokalnej bazy pułapek L1 w `lowFrictionEngine.ts` lub z prefetchowanego cache AI (`fluent_buddy_car_memory_hooks_v1`).
+  - **Raporty Tras Trenera Interaktywnego w „Raporty i Postępy” + Rozdzielone Losowanie Bez Powtórek (Etap 27):** każda zakończona, przerwana lub opuszczona trasa automatycznie zapisuje sesję (`carDriveBreakdown`) z dokładną transkrypcją STT każdego podejścia, wynikiem `%`, WPM, błędami, synonimami i Kotwicami Pamięciowymi (z podglądem i przyciskiem `„OTWÓRZ W RAPORTACH”` oraz filtrami w `ReportView.tsx`), a kolejka `buildDriveQueue()` wykorzystuje oddzielne historie trybów i pełne tasowanie Fisher–Yates wszystkich warstw priorytetu.
   - **Pełna integracja z Android Auto, wyciszanie radia FM/DAB i wygaszenie OLED Black (`0 nitów`):** usługa `CarMediaBrowserService.java`, obsługa przycisków na kierownicy Audi (`Next/Prev`, `Play/Pause`), `AUDIOFOCUS_GAIN` na `USAGE_MEDIA` + `CONTENT_TYPE_MUSIC` z nośnym strumieniem PCM `±1 LSB` oraz blokada uśpienia przy czarnym ekranie OLED.
 
 ### 7.2. Skrócona Lista Kontrolna Odtworzenia Aplikacji 1:1 (System Reconstruction Checklist)
 Pełna instrukcja krok po kroku znajduje się w **[`/TODO.md` (Sekcja 4)](./TODO.md)** oraz **[`/CLAUDE.md` (Sekcja 1)](./CLAUDE.md)**:
-1. **Przywrócenie z archiwum wydania (1 komenda):** `tar -xzf backups/releases/fluent_buddy_v3.27.0_build4070_*.tar.gz -C /` oraz `npm install`.
+1. **Przywrócenie z archiwum wydania (1 komenda):** `tar -xzf backups/releases/fluent_buddy_v3.27.1_build4080_*.tar.gz -C /` oraz `npm install`.
 2. **Konfiguracja kluczy API (`.env`):** `GEMINI_API_KEY` (wymagany) oraz `GROQ_API_KEY` (opcjonalny dla trybu „Voice Turbo” `<1s`).
 3. **Weryfikacja TypeScript i bundla produkcyjnego:** `npm run lint && npm run build`.
-4. **Budowa i podpisanie natywnego pakietu Android APK (`v3.27.0`, Build `4070`):** `bash android-apk/build-apk.sh` (generuje `public/FluentBuddy-Android.apk`, `public/version.json` oraz snapshot w `backups/releases/`).
+4. **Budowa i podpisanie natywnego pakietu Android APK (`v3.27.1`, Build `4080`):** `bash android-apk/build-apk.sh` (generuje `public/FluentBuddy-Android.apk`, `public/version.json` oraz snapshot w `backups/releases/`).
 5. **Uruchomienie serwera full-stack Express + Vite (Port 3000):** `npm run dev` (dev) lub `npm start` (produkcja).
 

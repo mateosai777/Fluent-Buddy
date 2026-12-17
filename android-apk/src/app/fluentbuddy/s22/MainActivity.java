@@ -1044,7 +1044,7 @@ public class MainActivity extends Activity {
             }
         } catch (Exception ignored) {
         }
-        return "3.22.2";
+        return "3.27.1";
     }
 
     private class AndroidAppBridge {

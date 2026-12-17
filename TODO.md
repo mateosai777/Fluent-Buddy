@@ -1,9 +1,9 @@
 # TODO.md – Pełny Kontekst, Historia Zmian, Architektura i Instrukcja Odtworzenia Fluent Buddy
 
-> **Ostatnia aktualizacja:** `2026-12-16` (**`v3.27.0`**, Build **`4070`**, `APP_BUILD_LABEL = '161226-1147'`)  
+> **Ostatnia aktualizacja:** `2026-12-17` (**`v3.27.1`**, Build **`4080`**, `APP_BUILD_LABEL = '171226-1148'`)  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` (tworzone automatycznie przy każdym `bash android-apk/build-apk.sh`) oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)).
 
-Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach** (Etapy 1–26), listę wdrożonych zmian architektonicznych, kompletną mapę plików oraz instrukcję 1:1 odtworzenia całego systemu od zera.
+Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach** (Etapy 1–27), listę wdrożonych zmian architektonicznych, kompletną mapę plików oraz instrukcję 1:1 odtworzenia całego systemu od zera.
 > **Dokumenty identyfikacyjne dla AI i programistów:** Zobacz również **[`/CLAUDE.md`](./CLAUDE.md)** (instrukcje systemowe dla AI i protokół odtworzenia aplikacji 1:1), **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** (pełna specyfikacja techniczna wszystkich plików, funkcji, endpointów API i algorytmów) oraz **[`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md)** (instrukcja instalacji APK na Samsung Galaxy S22 i aktywacji w Android Auto Audi A4 B9.5 2023 MIB3).
 
 ---
@@ -411,16 +411,26 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
   - Dodano nieblokujący prefetch wskazówek AI (`fluent_buddy_car_memory_hooks_v1` w `localStorage`) po 1. błędzie; przy **2. nieudanej próbie (`attempt === 2`)** — tuż przed wolniejszym wzorcem `0.80x` — lektor PL wypowiada krótką Kotwicę Pamięciową lub ostrzeżenie przed Polską Pułapką i wyświetla ją na HUD.
 - [x] **4. `[2026-12-16 11:47]` Pełna Aktualizacja Instrukcji Aplikacji i Dokumentacji (`CarDriverView.tsx`, `AppUpdateCard.tsx`, `TODO.md`, `CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `install.md`, `INSTALACJA_ANDROID_S22.md`)**.
 
+### Etap 27: Raporty Tras Trenera Interaktywnego w „Raporty i Postępy” + Rozdzielenie Historii Trybów i Losowanie Bez Powtórek (`v3.27.1`, Build `4080`, `2026-12-17`)
+- [x] **1. `[2026-12-17 11:30]` Rozdzielenie Historii Trybów, Opóźniony Zapis Ukończenia i Pełne Tasowanie Fisher–Yates Bez Powtórek (`src/views/CarDriverView.tsx`)**:
+  - Rozdzielono pamięć przerobionych zwrotów pomiędzy trybami: **Trener Interaktywny** (`fluent_buddy_car_interactive_seen_ids_v1`) i **Radio w trasie** (`fluent_buddy_car_radio_seen_ids_v1`) przy zachowaniu wspólnego licznika resetu (`fluent_buddy_car_mode_seen_ids_v1`).
+  - Przeniesiono zapis `markCarPhraseSeen()` z momentu zadania pytania na moment faktycznego ukończenia zwrotu (albo zakończenia rundy korekcyjnej), dzięki czemu pominięte zwroty wracają do puli zamiast znikać.
+  - Przebudowano `buildDriveQueue()` na pełne tasowanie algorytmem **Fisher–Yates** w każdej warstwie priorytetu (`nieprzerobione` → `już przerobione, ale nie z ostatniej trasy` → `z ostatniej trasy`) oraz na końcu kolejki, usuwając deterministyczne dobieranie z początku puli. Dodano wskaźnik trybu powtórki po opanowaniu 100% wybranej puli (`isAllInPoolMasteredFallback`) oraz poprawiono literówkę *„Zsynchronizowany”*.
+- [x] **2. `[2026-12-17 11:45]` Automatyczne Zapisywanie Raportów z Tras Trenera Interaktywnego do „Raporty i Postępy” (`src/types.ts`, `src/App.tsx`, `src/views/CarDriverView.tsx`, `src/components/ReportView.tsx`)**:
+  - Dodano typy `CarDriveAttemptReport`, `CarDrivePhraseReportItem` i pole `ConversationSession.carDriveBreakdown?` przechowujące pełny przebieg trasy.
+  - Po zakończeniu trasy naturalnym końcem, przyciskiem *„Zakończ jazdę”* lub opuszczeniu widoku (`saveInteractiveDriveReportRef`) aplikacja automatycznie zapisuje kompletną sesję (`handleSaveDriveSessionReport`) do zakładki **Raporty** (*Raporty i Postępy*), rejestrując dokładną transkrypcję wykrytą przez mikrofon (STT) dla 1. próby oraz prób korekcyjnych (`0.95x` / `0.80x`), wynik `%`, tempo **WPM**, błędy, zaliczone synonimy i użyte *Kotwice Pamięciowe*.
+  - Na ekranie podsumowania w `CarDriverView.tsx` dodano kartę podglądu *„Co wykrył mikrofon w tej trasie”*, potwierdzenie zapisu oraz przycisk 1-Klik **`„OTWÓRZ W RAPORTACH”`** (`onOpenDriveReport`), a w `ReportView.tsx` dodano dedykowaną sekcję rozbicia trasy z filtrami wyników (*Wszystkie*, *1. próba*, *Synonim*, *Po korekcie*, *Do powtórki*), odsłuchem TTS i przyciskami `+ Zwroty`.
+
 ---
 
-## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.27.0`, Build `4070`)
+## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.27.1`, Build `4080`)
 
 ```text
 /
-├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.27.0)
-├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.27.0)
+├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.27.1)
+├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.27.1)
 ├── README.md                              # Przewodnik użytkownika, konfiguracja Groq LPU / Gemini, 6 Filarów i Trybu Kierowcy
-├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–26, stan na: 2026-12-16)
+├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–27, stan na: 2026-12-17)
 ├── INSTALACJA_ANDROID_S22.md              # Skrócona instrukcja pobrania FluentBuddy-Android.apk i aktywacji w Android Auto
 ├── install.md                             # Instrukcja instalacji PWA i natywnego pakietu Android APK
 ├── BACKUP_2026-12-02_01-38.md             # Instrukcja przywrócenia archiwum tar.gz
@@ -450,9 +460,9 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
 │       ├── buddy.service.ts               # Hybrydowy silnik rozmowy (Groq LPU <-> Gemini SSE streaming)
 │       └── buddy.analyst.ts               # Asynchroniczny analityk rozmowy po sesji
 └── src/
-    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.27.0', APP_BUILD_NUMBER = 4070)
-    ├── App.tsx                            # Główny stan aplikacji, synchronizacja ustawień/SRS/pasywnej ekspozycji Radio, nawigacja (w tym Kierowca), Backup JSON v3
-    ├── types.ts                           # Typy ogólne aplikacji (UserPreferences, AppearanceConfig, BottomNavTabId z 'driver', PhraseItem z passiveExposureCount)
+    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.27.1', APP_BUILD_NUMBER = 4080)
+    ├── App.tsx                            # Główny stan aplikacji, synchronizacja ustawień/SRS/pasywnej ekspozycji Radio/raportów tras, nawigacja, Backup JSON v3
+    ├── types.ts                           # Typy ogólne aplikacji (UserPreferences, AppearanceConfig, CarDrivePhraseReportItem, PhraseItem z passiveExposureCount)
     ├── utils/
     │   ├── androidBridge.ts               # Mostek WebView <-> AndroidTTS, AndroidSTT, AndroidNativeApp, AndroidCarMedia
     │   ├── backgroundTimer.ts             # Silnik timerów Web Worker + oscylator Web Audio (-90 dBFS) odporny na wygaszenie/zablokowanie ekranu
@@ -466,9 +476,9 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
     │   ├── HandsFreeAudioCoachModal.tsx   # Tryb „🎧 Słuchawki w Kieszeni” (atomowa synchronizacja zwrotów PL/EN)
     │   ├── PhraseLowFrictionDrawer.tsx    # Szuflada „🧩 3 Warianty (Klocki Lego)” (z rygorem egzaminatora) i „🧠 Kotwica & Pułapka Polaka”
     │   ├── FastTalkChallenge.tsx          # Trening refleksu Fast-Talk (limit 3 powtórek, opcja „Pokaż pierwsze słowo”, pula A1–C2)
-    │   └── ...                            # Header, BottomNav, BuddySettings, StrictnessThresholdsEditor, ReportView, TranscriptView
+    │   └── ...                            # Header, BottomNav, BuddySettings, StrictnessThresholdsEditor, ReportView (w tym rozbicie tras STT), TranscriptView
     └── views/
-        ├── CarDriverView.tsx              # Tryb Samochodowy (HUD, OLED 0 nitów, Trener 3x/0.80x + synonimy AI + Kotwice PL po 2. błędzie, Radio w trasie z pasywnym osłuchaniem, Android Auto Audi A4 B9.5 MIB3, Info o trybach)
+        ├── CarDriverView.tsx              # Tryb Samochodowy (HUD, OLED 0 nitów, Trener 3x/0.80x + synonimy AI + Kotwice PL po 2. błędzie + raporty STT do Raportów i Postępów, Radio w trasie z pasywnym osłuchaniem, osobne tasowanie Fisher–Yates, Android Auto Audi A4 B9.5 MIB3)
         ├── DashboardView.tsx              # Ekran główny (skróty do Trybu Kierowcy, Espresso 90s, Słuchawek w kieszeni, Misji 3 Zwrotów)
         ├── AiBuddyView.tsx                # Rozmowa z AI Buddy (Groq/Gemini SSE, Hands-Free WAV+VAD, Misja 3 Zwrotów, Egzamin)
         ├── DailyPracticeView.tsx          # 5-krokowy trening dzienny + Power Drill + Fast-Talk
