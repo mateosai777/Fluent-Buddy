@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">FluentBuddy</string>
+    <string name="shortcut_espresso_short">Espresso 90s</string>
+    <string name="shortcut_espresso_long">Espresso 90 sekund</string>
+    <string name="shortcut_buddy_short">AI Buddy</string>
+    <string name="shortcut_buddy_long">Rozmowa z AI Buddy</string>
+    <string name="shortcut_audio_short">Audio Coach</string>
+    <string name="shortcut_audio_long">Sluchawki w Kieszeni</string>
+    <string name="shortcut_phrases_short">Moje Zwroty</string>
+    <string name="shortcut_phrases_long">Moje Zwroty i Fiszki</string>
+</resources>
