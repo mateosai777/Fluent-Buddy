@@ -10,9 +10,9 @@ Na ekranie rozmowy czat startuje **bez sztucznego powitania** — o aktywnym sty
 
 | Plik | Przeznaczenie |
 | :--- | :--- |
-| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.27.1`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, drzewo plików i instrukcje wdrażania nowych funkcji. |
-| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.27.1`)** — drzewo wszystkich plików, katalog 15 endpointów API, opis wszystkich funkcji (w tym 6 Filarów i Trybu Samochodowego), schemat `localStorage` i wzory algorytmów. |
-| **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–27)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
+| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.28.0`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, drzewo plików i instrukcje wdrażania nowych funkcji. |
+| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.28.0`)** — drzewo wszystkich plików, katalog 15 endpointów API, opis wszystkich funkcji (w tym 6 Filarów i Trybu Samochodowego), schemat `localStorage` i wzory algorytmów. |
+| **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–28)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
 | **[`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md)** | **Instrukcja Android APK & Android Auto** — instalacja `FluentBuddy-Android.apk` oraz konfiguracja w Audi A4 B9.5 (2023 MIB3). |
 | **[`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)** | **Instrukcja Przywracania Kopii Zapasowej (`.tar.gz`)** — powrót 1 komendą do wersji sprzed wdrożenia Etapu 19 (`/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`). |
 | **[`/install.md`](./install.md)** | **Instrukcja Instalacji PWA** — instalacja na komputerze, smartfonach Android (w tym generowanie `.apk`) oraz iOS. |
@@ -51,7 +51,7 @@ Na ekranie rozmowy czat startuje **bez sztucznego powitania** — o aktywnym sty
 │             WSPÓLNA PAMIĘĆ I BAZA ZWROTÓW (localStorage)                │
 │  • fluent-buddy-settings-v1  (BuddySettings: CEFR, Correction, Toggles) │
 │  • fluent-buddy-memory-v1    (BuddyMemory: zainteresowania, słowa PL→EN)│
-│  • fluent_buddy_phrases      (My Phrasebook: 650 zwrotów + Shadowing)   │
+│  • fluent_buddy_phrases      (My Phrasebook: 1 190 zwrotów A1–C2 + A0)  │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -260,11 +260,11 @@ Poniżej znajduje się kompletna ściągawka dla programisty pokazująca, **któ
 | `/src/components/AiAvatar.tsx` | **Komponent wizualny awatara**. Wyświetla animowaną głowę oraz napis `AI Buddy (Friendly)` (lub inną wybraną osobowość). |
 | `/src/components/BuddySettings.tsx` | **Panel ustawień Buddy Settings** (wybór CEFR, Correction mode, przełączniki Gentle Word Recovery, Memory, Language analysis, edytor zainteresowań oraz Eksport/Import JSON). |
 | `/src/views/AiBuddyView.tsx` | **Główny ekran rozmowy z AI Buddy**. Obsługuje nagrywanie 16 kHz WAV + VAD, tryb Hands-Free z Silence Timeout, kartę poprawki na żywo (Dual-Track), pasek *Active Scenario Challenge*, przycisk *💡 Podpowiedź*, klikalne słowa do powtórek oraz szufladę szybkiej konfiguracji. |
-| `/src/views/CarDriverView.tsx` | **Tryb Samochodowy „Kierowca”**. Obsługuje *Trenera Interaktywnego* (akceptacja synonimów AI oraz automatyczny zapis raportów z dokładnym odczytem mowy STT do *Raportów i Postępów*), pasywne *„Radio w trasie”* z oddzieloną historią serii i licznikiem osłuchania, losowanie Fisher–Yates bez powtórek, wygaszanie ekranu OLED 0 nitów, Android Auto i kierownicę Audi A4 B9.5 MIB3 oraz okno **Info o trybach**. |
-| `/src/views/PhrasebookView.tsx` | **Widok My Phrasebook**. Zawiera fiszki 890 zwrotów z filtrem CEFR, licznikiem `Osłuchano w Radiu: X×`, trybem *Shadowing WPM*, ćwiczeniem wymowy oraz przyciskiem **„Już umiem”**. |
+| `/src/views/CarDriverView.tsx` | **Tryb Samochodowy „Kierowca”**. Obsługuje *Trenera Interaktywnego* (akceptacja synonimów AI, korekta do 3 prób ze zwolnieniem `0.80x`, automatyczny zapis raportów z dokładnym odczytem mowy STT oraz powtórki trudnych zwrotów z raportów), pasywne *„Radio w trasie”* z oddzieloną historią serii i licznikiem osłuchania, wybór `A0` i `A1–C2`, losowanie Fisher–Yates bez powtórek, wygaszanie ekranu OLED 0 nitów, Android Auto i kierownicę Audi A4 B9.5 MIB3 oraz okno **Info o trybach**. |
+| `/src/views/PhrasebookView.tsx` | **Widok My Phrasebook**. Zawiera fiszki **1 190 zwrotów** (`A1–C2` po pełnej rekalibracji CEFR) oraz zawsze widoczną zakładkę **`A0 słowa (N)`** (pojedyncze wyrazy + import CSV), licznik `Osłuchano w Radiu: X×`, tryb *Shadowing WPM*, ćwiczenie wymowy oraz przycisk **„Już umiem”**. |
 | `/src/views/SettingsView.tsx` | **Widok zakładki Ustawienia** (podzielony na **1. Podstawowe** i **2. Zaawansowane**). Łączy `BuddySettingsPanel`, weryfikację kluczy Groq/Gemini, aktualizacje OTA / GitHub 1-Klik, wybór głosu TTS z suwakiem `0.70–1.30x` oraz kartę *Osobowość & Prompt dla AI Buddy*. |
 | `/src/utils/backgroundTimer.ts` | **Silnik timerów w tle**. Web Worker + Web Audio Heartbeat zapewniający ciągłe odliczanie po wygaszeniu i zablokowaniu ekranu telefonu. |
-| `/src/data/phrasesA1.ts` – `pack2Personal.ts` | **Baza 890 zwrotów aplikacji** używana w *Daily Practice*, *My Phrasebook*, *Trybie Samochodowym* oraz *Gentle Word Recovery*. |
+| `/src/data/phrasesA1.ts` – `pack2Personal.ts` | **Baza 1 190 zwrotów aplikacji** (w tym +300 zwrotów A1–B1 Pack 2 oraz 151 korekt CEFR) używana w *Daily Practice*, *My Phrasebook*, *Trybie Samochodowym* oraz *Gentle Word Recovery*. |
 
 ---
 

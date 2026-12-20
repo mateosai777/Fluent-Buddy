@@ -330,7 +330,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
   const [showImportModal, setShowImportModal] = useState(false);
   const [importTextContent, setImportTextContent] = useState('');
   const [importFileName, setImportFileName] = useState('');
-  const [importDefaultLevel, setImportDefaultLevel] = useState<EnglishLevel>(preferences.level || 'B1');
+  const [importDefaultLevel, setImportDefaultLevel] = useState<PhraseLevel>(preferences.level || 'B1');
   const [importDefaultCategory, setImportDefaultCategory] = useState<PhraseItem['category']>('Everyday');
   const [importResultMsg, setImportResultMsg] = useState<{
     type: 'success' | 'error';
@@ -1014,7 +1014,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
     return fallback;
   };
 
-  const normalizeImportLevel = (raw: string | undefined, fallback: EnglishLevel): PhraseLevel => {
+  const normalizeImportLevel = (raw: string | undefined, fallback: PhraseLevel): PhraseLevel => {
     const val = (raw || '').trim().toUpperCase();
     if (
       val === 'A0' ||
@@ -1032,7 +1032,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
 
   const parseRawImportContent = (
     rawContent: string,
-    defaultLvl: EnglishLevel,
+    defaultLvl: PhraseLevel,
     defaultCat: PhraseItem['category']
   ): Array<{
     phrase: string;
@@ -1519,22 +1519,20 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
           >
             {t('phrasebook.scope.all')}
           </button>
-          {a0Count > 0 && (
-            <button
-              type="button"
-              onClick={() => {
-                setShowAllLevels(false);
-                setShowOnlyA0(true);
-              }}
-              className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                showOnlyA0
-                  ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300'
-              }`}
-            >
-              {lang === 'en' ? `A0 words (${a0Count})` : `A0 słowa (${a0Count})`}
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => {
+              setShowAllLevels(false);
+              setShowOnlyA0(true);
+            }}
+            className={`min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              showOnlyA0
+                ? 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-300 shadow-xs'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {lang === 'en' ? `A0 words (${a0Count})` : `A0 słowa (${a0Count})`}
+          </button>
         </div>
       </div>
 
@@ -1614,7 +1612,11 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
       {/* Phrase Cards List — Stable order, completed highlighted green */}
       {filtered.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-slate-200/80 dark:border-slate-800 text-center text-sm text-slate-500">
-          {t('phrasebook.emptyFilter')}
+          {showOnlyA0 && a0Count === 0
+            ? lang === 'en'
+              ? 'No A0 single words saved yet. Single words (e.g. "car", "hi") added manually, imported, or recovered from chats will appear here automatically — kept separate from A1–C2 phrases.'
+              : 'Brak zapisanych pojedynczych słów A0. Pojedyncze wyrazy (np. „car”, „hi”) dodane ręcznie, zaimportowane lub wyłapane w rozmowach trafią tutaj automatycznie — oddzielnie od zwrotów A1–C2.'
+            : t('phrasebook.emptyFilter')}
         </div>
       ) : (
         <div className="space-y-3">
@@ -2386,9 +2388,10 @@ I'll keep you posted. - Będę Cię informować na bieżąco. - I'll keep you po
                 </label>
                 <select
                   value={importDefaultLevel}
-                  onChange={e => setImportDefaultLevel(e.target.value as EnglishLevel)}
+                  onChange={e => setImportDefaultLevel(e.target.value as PhraseLevel)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-indigo-600"
                 >
+                  <option value="A0">{lang === 'en' ? 'A0 (Single words)' : 'A0 (Pojedyncze słowa)'}</option>
                   <option value="A1">A1 (Beginner)</option>
                   <option value="A2">A2 (Elementary)</option>
                   <option value="B1">B1 (Intermediate)</option>

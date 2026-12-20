@@ -26,6 +26,19 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.28.0',
+    date: '20.12.2026',
+    build: '4090 (201226-1230)',
+    title: 'Rozbudowa bazy do 1 190 zwrotów (+300 na A1–B1), pełny audyt i rekalibracja poziomów CEFR, oddzielenie i wybór poziomu A0 (pojedyncze słowa) oraz powtórki trudnych zwrotów z raportów tras',
+    changes: [
+      'Dodano +300 nowych unikalnych zwrotów konwersacyjnych (po 100 na A1, A2 i B1 — życie codzienne, small talk, podróże, hotel, restauracja, krótkie reakcje). Łączna wbudowana baza wynosi teraz 1 190 zwrotów bez duplikatów i pustych pól.',
+      'Pełny audyt i rekalibracja CEFR (151 zweryfikowanych korekt poziomów, 0 martwych ID): poprawiono błędnie zawyżone i zaniżone przypisania (aktualny rozkład: A1: 332, A2: 309, B1: 312, B2: 199, C1: 33, C2: 5) — postęp SRS użytkownika zostaje zachowany.',
+      'Oddzielono pojedyncze wyrazy do poziomu A0 (np. słowa wyłapane z rozmów AI Buddy, dodane ręcznie lub z importu CSV/JSON): nie trafiają już do puli zwrotów A1–C2. Dodano zawsze widoczny wybór poziomu A0 w Moich Zwrotach (zakładka „A0 słowa (N)” + import CSV), w Trybie samochodowym oraz w Fast-Talk.',
+      'Powtórki trudnych zwrotów wprost z raportów trasy: w podglądzie raportu dodano przyciski „Powtórz trudne zwroty w aucie” oraz „Tylko niezaliczone”, które ładują wybrane zdania do Trenera Interaktywnego z ręcznym startem (bez automatycznego uruchamiania mikrofonu).',
+      'Usunięto głosową Kotwicę Pamięciową / Polską Pułapkę odczytywaną przed wolniejszym wzorcem 0.80x w Trybie samochodowym oraz zaktualizowano komplet plików instrukcji i specyfikacji projektu.'
+    ]
+  },
+  {
     version: '3.27.1',
     date: '17.12.2026',
     build: '4080 (171226-1148)',

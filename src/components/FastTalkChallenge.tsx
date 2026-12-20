@@ -43,6 +43,7 @@ export type FastTalkPoolMode =
   | 'active_level'
   | 'unmastered'
   | 'all_levels'
+  | 'level_A0'
   | 'level_A1'
   | 'level_A2'
   | 'level_B1'
@@ -161,6 +162,8 @@ function filterPhrasesForPoolMode(
   effectiveLevel: EnglishLevel
 ): PhraseItem[] {
   switch (poolMode) {
+    case 'level_A0':
+      return phrases.filter(p => matchesCefrBand(p, 'A0'));
     case 'level_A1':
       return phrases.filter(p => matchesCefrBand(p, 'A1'));
     case 'level_A2':
@@ -172,7 +175,7 @@ function filterPhrasesForPoolMode(
     case 'level_C1_C2':
       return phrases.filter(p => matchesCefrBand(p, 'C1_C2'));
     case 'all_levels':
-      return [...phrases];
+      return phrases.filter(p => getPhraseLevel(p) !== 'A0');
     case 'unmastered': {
       const levelPool = phrases.filter(p => matchesActivePhraseLevel(p, effectiveLevel));
       const unmastered = levelPool.filter(p => p.status !== 'Mastered');
@@ -181,7 +184,9 @@ function filterPhrasesForPoolMode(
     case 'active_level':
     default: {
       const levelPool = phrases.filter(p => matchesActivePhraseLevel(p, effectiveLevel));
-      return levelPool.length > 0 ? levelPool : [...phrases];
+      return levelPool.length > 0
+        ? levelPool
+        : phrases.filter(p => getPhraseLevel(p) !== 'A0');
     }
   }
 }
@@ -324,6 +329,7 @@ export const FastTalkChallenge: React.FC<FastTalkChallengeProps> = ({
 
   const levelBandCounts = useMemo(() => {
     return {
+      A0: phrases.filter(p => matchesCefrBand(p, 'A0')).length,
       A1: phrases.filter(p => matchesCefrBand(p, 'A1')).length,
       A2: phrases.filter(p => matchesCefrBand(p, 'A2')).length,
       B1: phrases.filter(p => matchesCefrBand(p, 'B1')).length,
@@ -1234,10 +1240,11 @@ export const FastTalkChallenge: React.FC<FastTalkChallengeProps> = ({
                 </span>
               </div>
 
-              {/* Explicit CEFR Level Selector: A1, A2, B1, B2, C1-C2 */}
-              <div className="grid grid-cols-5 gap-1.5">
+              {/* Explicit CEFR Level Selector: A0, A1, A2, B1, B2, C1-C2 */}
+              <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
                 {(
                   [
+                    { id: 'level_A0' as FastTalkPoolMode, label: 'A0', count: levelBandCounts.A0 },
                     { id: 'level_A1' as FastTalkPoolMode, label: 'A1', count: levelBandCounts.A1 },
                     { id: 'level_A2' as FastTalkPoolMode, label: 'A2', count: levelBandCounts.A2 },
                     { id: 'level_B1' as FastTalkPoolMode, label: 'B1', count: levelBandCounts.B1 },

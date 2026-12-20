@@ -81,7 +81,7 @@ type DriverStage =
 
 export type DriveTrainingMode = 'interactive' | 'radio';
 
-type CefrBandCode = 'A1' | 'A2' | 'B1' | 'B2' | 'C1_C2';
+type CefrBandCode = 'A0' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1_C2';
 type DriverLevelFilter = 'ALL' | CefrBandCode;
 type DriverCategoryFilter = 'All' | PhraseItem['category'];
 type DriverPoolStatusFilter = 'all' | 'unmastered' | 'due_today';
@@ -1595,7 +1595,15 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
       }
 
       const basePool =
-        matchingCandidatePool.length > 0 ? matchingCandidatePool : phrases;
+        matchingCandidatePool.length > 0
+          ? matchingCandidatePool
+          : selectedLevelBand === 'A0'
+          ? []
+          : phrases.filter(p => getPhraseLevel(p) !== 'A0');
+
+      if (basePool.length === 0) {
+        return [];
+      }
 
       const modeSeenIds = loadCarModeSeenIds(targetMode);
       const modeSeenSet = new Set(modeSeenIds);
@@ -5498,9 +5506,10 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
           {(
             [
+              { id: 'A0', label: 'A0', desc: 'Słowa' },
               { id: 'A1', label: 'A1', desc: 'Podstawowy' },
               { id: 'A2', label: 'A2', desc: 'Elementarny' },
               { id: 'B1', label: 'B1', desc: 'Średni' },
@@ -5511,7 +5520,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
           ).map(opt => {
             const count =
               opt.id === 'ALL'
-                ? phrases.length
+                ? phrases.filter(p => getPhraseLevel(p) !== 'A0').length
                 : phrases.filter(p => matchesCefrBand(p, opt.id as CefrBandCode)).length;
             const active = selectedLevelBand === opt.id;
             return (
@@ -5521,7 +5530,9 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
                 onClick={() => setSelectedLevelBand(opt.id)}
                 className={`min-h-[68px] p-3 rounded-2xl border-2 text-left transition-all flex flex-col justify-between cursor-pointer ${
                   active
-                    ? 'bg-indigo-600 border-indigo-500 text-white shadow-md'
+                    ? opt.id === 'A0'
+                      ? 'bg-amber-600 border-amber-500 text-white shadow-md'
+                      : 'bg-indigo-600 border-indigo-500 text-white shadow-md'
                     : 'bg-slate-50 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-200 hover:border-indigo-400'
                 }`}
               >
@@ -5539,7 +5550,7 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
                 </div>
                 <span
                   className={`text-[11px] font-semibold ${
-                    active ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                    active ? (opt.id === 'A0' ? 'text-amber-100' : 'text-indigo-100') : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {opt.desc}
@@ -5548,6 +5559,11 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
             );
           })}
         </div>
+        {selectedLevelBand === 'A0' && matchingCandidatePool.length === 0 && (
+          <p className="text-xs font-semibold text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-xl px-3.5 py-2.5">
+            Brak zapisanych pojedynczych słów A0. Pojedyncze wyrazy (np. „car”, „hi”) dodane w Moich Zwrotach, zaimportowane lub wyłapane w rozmowach pojawią się tutaj automatycznie i nie mieszają się ze zwrotami A1–C2.
+          </p>
+        )}
       </div>
 
       {/* Step 2: Select Thematic Category & Status Filter */}
@@ -5804,17 +5820,24 @@ export const CarDriverView: React.FC<CarDriverViewProps> = ({
         {/* Bottom Big Launch CTA */}
         <button
           type="button"
+          disabled={!(reportRetryQueue && reportRetryQueue.phrases.length > 0) && selectedLevelBand === 'A0' && matchingCandidatePool.length === 0}
           onClick={() =>
             reportRetryQueue && reportRetryQueue.phrases.length > 0
               ? handleStartDrive(reportRetryQueue.phrases, 'interactive', true)
               : handleStartDrive()
           }
-          className="w-full min-h-[72px] rounded-2xl bg-gradient-to-r from-indigo-600 via-teal-600 to-emerald-600 hover:opacity-95 text-white font-black text-base sm:text-lg flex items-center justify-center gap-3 shadow-xl shadow-indigo-600/20 active:scale-[0.99] transition-all cursor-pointer"
+          className={`w-full min-h-[72px] rounded-2xl text-white font-black text-base sm:text-lg flex items-center justify-center gap-3 shadow-xl transition-all ${
+            !(reportRetryQueue && reportRetryQueue.phrases.length > 0) && selectedLevelBand === 'A0' && matchingCandidatePool.length === 0
+              ? 'bg-slate-400 dark:bg-slate-700 cursor-not-allowed shadow-none'
+              : 'bg-gradient-to-r from-indigo-600 via-teal-600 to-emerald-600 hover:opacity-95 shadow-indigo-600/20 active:scale-[0.99] cursor-pointer'
+          }`}
         >
           <Car className="w-6 h-6" />
           <span>
             {reportRetryQueue && reportRetryQueue.phrases.length > 0
               ? `START POWTÓRKI Z RAPORTU (TRENER Z MIKROFONEM · ${reportRetryQueue.phrases.length} ZWROTÓW)`
+              : selectedLevelBand === 'A0' && matchingCandidatePool.length === 0
+              ? 'BRAK SŁÓW A0 — WYBIERZ A1–C2 LUB DODAJ SŁOWA'
               : `ROZPOCZNIJ TRASĘ TERAZ (${
                   driveTrainingMode === 'radio' ? 'RADIO W TRASIE' : 'TRENER Z MIKROFONEM'
                 } · ${

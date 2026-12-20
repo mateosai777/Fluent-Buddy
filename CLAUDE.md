@@ -1,8 +1,8 @@
 # CLAUDE.md — Instrukcje Systemowe, Architektoniczne i Protokół Odtworzenia Aplikacji 1:1
 
 > **Projekt:** Fluent Buddy – AI English Speaking Coach  
-> **Wersja architektury:** `v3.27.1` (Build `4080` / `171226-1148`, Stan na: `2026-12-17`)  
-> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.27.1'`, `APP_BUILD_NUMBER = 4080`)  
+> **Wersja architektury:** `v3.28.0` (Build `4090` / `201226-1230`, Stan na: `2026-12-20`)  
+> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.28.0'`, `APP_BUILD_NUMBER = 4090`)  
 > **Repozytorium GitHub OTA:** `mateosai777/Fluent-Buddy` (gałąź `main`)  
 > **Punkty przywracania (Automatyczne Backupy Wydań):** `/backups/releases/release_backup_v*_before_v*.tar.gz` oraz `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`  
 > **Przeznaczenie pliku:** Ten plik jest główną instrukcją systemową dla **Claude AI**, **Google AI Studio Build** oraz każdego inżyniera/agenta AI do pełnego odtworzenia aplikacji 1:1 oraz kontynuacji prac po wyczyszczeniu kontekstu rozmowy. Przeczytaj go w całości przed edycją jakiegokolwiek pliku.
@@ -15,7 +15,7 @@ Gdy zaczynasz nową sesję, odtwarzasz aplikację od zera lub przejmujesz projek
 
 1. **Przeczytaj ten plik (`/CLAUDE.md`)** — zawiera nienaruszalne reguły biznesowe i architektoniczne (sekcja 2), drzewo plików (sekcja 3), architekturę stanu i audio samochodowego Audi MIB3 / Android Auto (sekcja 4) oraz instrukcje wdrażania nowych funkcji i wydań OTA/APK (sekcja 5).
 2. **Przeczytaj `/PROJECT_IDENTITY.md`** — zawiera pełną specyfikację techniczną wszystkich endpointów API, dokładny opis każdego pliku i funkcji, schematy `localStorage` / `sessionStorage`, opis 6 Filarów Szybkiego Przyswajania Mowy, specyfikację modułu **Kierowca (`CarDriverView.tsx` + `CarMediaBrowserService.java`)** oraz wzory algorytmów.
-3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **27 etapów** budowy aplikacji (`v1.0` → `v3.27.1`).
+3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **28 etapów** budowy aplikacji (`v1.0` → `v3.28.0`).
 4. **Komendy Odtworzenia, Budowania i Weryfikacji Aplikacji:**
    - Instalacja zależności: `npm install`
    - Weryfikacja typów TypeScript: `npm run lint` (`tsc --noEmit`)
@@ -48,9 +48,12 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
    - `server/buddy/groq.service.ts` obsługuje `whisper-large-v3-turbo` (STT w ~150 ms) oraz `llama-3.3-70b-versatile` / `llama-3.1-8b-instant` (czat SSE i detekcja słów PL→EN) z automatycznym dwukierunkowym failoverem do Google Gemini (`gemini-3.1-flash-lite` / `gemini-3.8-flash`).
 2. **Zakaz używania wycofanych modeli Gemini:** Modele `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*` oraz `gemini-3.5-transcribe` są wycofane i automatycznie mapowane przez `normalizeGeminiModel()` w `server/buddy/model-quota.ts`.
 
-### C. Moje Zwroty (`src/views/PhrasebookView.tsx`), Tryb „Shadowing” i Baza 890 Zwrotów (`src/data/*`)
+### C. Moje Zwroty (`src/views/PhrasebookView.tsx`), Tryb „Shadowing”, Poziom `A0` i Baza 1 190 Zwrotów (`src/data/*`)
 1. **Stała kolejność kart na liście (ZERO re-sortowania po zaliczeniu!):** Kliknięcie **„Już umiem” (`Mastered`)** lub zaliczenie ćwiczenia wymowy / shadowingu na zielono pozostawia fiszkę w tym samym miejscu na liście i podświetla ją na zielono (bez przekreślenia).
-2. **Rekalibracja CEFR (`A1`–`C2`):** Baza 890 zwrotów używa precyzyjnej klasyfikacji `matchesCefrBand(phrase, band)` (`A1`, `A2`, `B1`, `B2`, `C1_C2`) z `src/data/index.ts`.
+2. **Rekalibracja CEFR (`A1`–`C2`) oraz Oddzielny Poziom `A0` (Pojedyncze Słowa):**
+   - Wbudowana baza liczy **1 190 unikalnych zwrotów** (`phrasesA1Pack2.ts`, `phrasesA2Pack2.ts`, `phrasesB1Pack2.ts` + pakiety bazowe i `pack2*`; `0` duplikatów ID/treści, `0` pustych pól, `0` pojedynczych słów w `A1–C2`).
+   - Mapa `CEFR_RECALIBRATED_LEVEL_OVERRIDES` w `src/data/index.ts` zawiera **151 zweryfikowanych korekt poziomów** (`A1: 332`, `A2: 309`, `B1: 312`, `B2: 199`, `C1: 33`, `C2: 5`, `0` martwych ID).
+   - **Pojedyncze wyrazy (`isSingleWordEntry()` = `true`, np. `car`, `hi`) należą wyłącznie do poziomu `A0`:** nigdy nie trafiają do puli `A1–C2` ani `Wszystkie (A1–C2)` w *Moich Zwrotach*, *Trybie samochodowym* ani *Fast-Talk*. Użytkownik ma jednak **zawsze widoczny jawny wybór poziomu `A0`** w zakładkach *Moich Zwrotów* (`A0 słowa (N)` + import CSV/JSON), w *Trybie samochodowym* oraz w *Fast-Talk*. (`UserPreferences.level` w nagłówku/Ustawieniach/AI Buddy/Scenariuszach pozostaje w zakresie `A1–C2`.)
 
 ### D. Środowisko Wykonawcze (Runtime & Security Constraints)
 1. **Port 3000 i iFrame:** Serwer Express (`server.ts`) działa na porcie `3000`. Nigdy nie używaj `window.alert()`, `window.confirm()`, `window.prompt()` ani `window.open()`.
@@ -70,7 +73,7 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
    - **Trener Interaktywny (Mikrofon):** Lektor PL czyta zwrot → kierowca odpowiada na głos po angielsku:
      - **Akceptacja synonimów (`POST /api/buddy/car-synonym-check`):** gdy lokalne dopasowanie słów wypadnie poniżej progu, szybka ocena semantyczna sprawdza, czy zdanie oddaje dokładnie ten sam sens innymi poprawnymi słowami (np. *„I'll get back to you”* dla *„I'll call you back later”*). Jeśli tak — kierowca dostaje zaliczenie bez 3 karnych powtórek i słyszy wariant z fiszki raz jako ciekawostkę.
      - **Korekta do 3 prób ze zwolnieniem `0.80x`:** przy błędzie lektor EN odtwarza poprawny wzorzec, a od 2. nieudanej próby zwalnia do `0.80x` (bez czytania dodatkowej Kotwicy Pamięciowej / Polskiej Pułapki przed wzorcem).
-     - **Automatyczne Raporty Tras w „Raporty i Postępy” (`carDriveBreakdown`):** każda zakończona lub przerwana trasa Trenera Interaktywnego zapisuje sesję (`handleSaveDriveSessionReport`) z dokładną transkrypcją STT wykrytą w 1. i kolejnych próbach, wynikami `%`, WPM, błędami i synonimami, z podglądem na ekranie końcowym, przyciskiem **`„OTWÓRZ W RAPORTACH”`** i filtrami wyników w `ReportView.tsx`.
+     - **Automatyczne Raporty Tras w „Raporty i Postępy” (`carDriveBreakdown`):** każda zakończona lub przerwana trasa Trenera Interaktywnego zapisuje sesję (`handleSaveDriveSessionReport`) z dokładną transkrypcją STT wykrytą w 1. i kolejnych próbach, wynikami `%`, WPM, błędami i synonimami, z podglądem na ekranie końcowym, przyciskiem **`„OTWÓRZ W RAPORTACH”`**, filtrami wyników oraz przyciskami **`„Powtórz trudne zwroty w aucie”`** / **`„Tylko niezaliczone”`** w `ReportView.tsx` (ładującymi wybrane zwroty do Trenera z ręcznym startem — bez auto-uruchamiania mikrofonu).
      - **Rozdzielenie Pamięci Trybów i Losowanie Bez Powtórek (`buildDriveQueue`):** Trener Interaktywny (`fluent_buddy_car_interactive_seen_ids_v1`) i Radio w trasie (`fluent_buddy_car_radio_seen_ids_v1`) zapisują osobne listy zaliczonych zwrotów dopiero po ukończeniu próby, a pełne tasowanie **Fisher–Yates** wszystkich warstw kolejki eliminuje powtarzanie zdań między kolejnymi seriami dopóki w puli są nieprzerobione zwroty.
      - Obsługa komend głosowych (`„Dalej”`, `„Powtórz”`, `„Podpowiedź”`, `„Pauza”`), kompensacja opóźnienia Bluetooth HFP (`+450 ms`) i filtr hałasu kabiny (`22%`).
    - **Tryb „Radio w trasie” (Pasywny — bez mikrofonu) ze Studiem Personalizacji (`fluent_buddy_car_radio_personalization_v1`):**
@@ -92,14 +95,14 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
 
 ---
 
-## 3. Pełne Drzewo Plików Projektu (`v3.27.1`, Build `4080`)
+## 3. Pełne Drzewo Plików Projektu (`v3.28.0`, Build `4090`)
 
 ```text
 /
 ├── CLAUDE.md                                  # [AI CONTEXT] Główna instrukcja systemowa i protokół odtworzenia aplikacji 1:1
 ├── PROJECT_IDENTITY.md                        # [SPECIFICATION] Pełna dokumentacja techniczna, API, Android Auto, algorytmy i mapa funkcji
 ├── README.md                                  # [DOCS] Przewodnik użytkownika, konfiguracja ustawień i promptów
-├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 27 etapów budowy (v1.0 -> v3.27.1)
+├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 28 etapów budowy (v1.0 -> v3.28.0)
 ├── INSTALACJA_ANDROID_S22.md                  # [DOCS] Skrócona instrukcja instalacji APK i aktywacji w Android Auto
 ├── install.md                                 # [DOCS] Instrukcja instalacji PWA i Android APK
 ├── scripts/
@@ -138,7 +141,7 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
     │   ├── storage.ts                         # Domyślne dane, 40 scenariuszy, algorytm SRS
     │   ├── appearance.ts                      # Silnik wyglądu CSS, konfiguracja dolnego paska nawigacji i 6 Filarów
     │   └── lowFrictionEngine.ts               # Silnik 6 Filarów (Klocki Lego, Kotwice Pamięciowe w Moich Zwrotach)
-    ├── data/                                  # Wbudowana baza 890 zwrotów angielskich z rekalibracją CEFR (A1–C2)
+    ├── data/                                  # Wbudowana baza 1 190 zwrotów angielskich (+300 A1–B1 Pack 2) z rekalibracją CEFR (A1–C2) oraz separacją A0
     ├── services/
     │   ├── voiceCapture.ts                    # Web Audio API VoiceCaptureSession (16 kHz mono WAV, kalibracja szumu, VAD)
     │   ├── buddyApi.ts                        # Klient HTTP/SSE dla /api/buddy/* (w tym checkCarPhraseSynonymWithAI & realtime-correction)
@@ -153,14 +156,14 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
     │   ├── AppearanceSettingsCard.tsx         # Studio Wyglądu, konfigurator Dolnego Paska Nawigacji i 6 Filarów
     │   ├── HandsFreeAudioCoachModal.tsx       # Filar 1: Tryb „🎧 Słuchawki w Kieszeni”
     │   ├── PhraseLowFrictionDrawer.tsx        # Filar 2 & 6: „🧩 3 Warianty (Klocki Lego)” i „🧠 Kotwica & Pułapka Polaka”
-    │   ├── FastTalkChallenge.tsx              # Trening refleksu Fast-Talk (limit 3 powtórek, „Pokaż pierwsze słowo”, pula A1–C2)
-    │   └── ...                                # Header, BottomNav, BuddySettings, StrictnessThresholdsEditor, ReportView (z rozbiciem tras STT), TranscriptView
+    │   ├── FastTalkChallenge.tsx              # Trening refleksu Fast-Talk (limit 3 powtórek, „Pokaż pierwsze słowo”, wybór A0 i A1–C2)
+    │   └── ...                                # Header, BottomNav, BuddySettings, StrictnessThresholdsEditor, ReportView (z powtórką trudnych zwrotów w aucie), TranscriptView
     └── views/
-        ├── CarDriverView.tsx                  # Tryb Samochodowy (HUD, OLED 0 nitów, Trener 3x/0.80x + synonimy AI + raporty STT do Raportów i Postępów, Radio w trasie z pasywnym osłuchaniem, osobne tasowanie Fisher–Yates, Android Auto Audi A4 B9.5 MIB3)
+        ├── CarDriverView.tsx                  # Tryb Samochodowy (HUD, OLED 0 nitów, Trener 3x/0.80x bez głosowej Kotwicy + synonimy AI + raporty STT + kolejka powtórek z raportów, Radio w trasie z pasywnym osłuchaniem, wybór A0 i A1–C2, osobne tasowanie Fisher–Yates, Android Auto Audi A4 B9.5 MIB3)
         ├── DashboardView.tsx                  # Ekran główny (kafelek „Tryb samochodowy”, Espresso 90s, Słuchawki w kieszeni, Misja 3 Zwrotów)
         ├── AiBuddyView.tsx                    # Rozmowa z AI Buddy (Groq/Gemini SSE, Dual-Track poprawki na żywo, Hands-Free WAV+VAD)
         ├── DailyPracticeView.tsx              # 5-krokowy trening dzienny
-        ├── PhrasebookView.tsx                 # Moje Zwroty (890 zwrotów, SRS, Shadowing WPM, licznik „Osłuchano w Radiu: X×”)
+        ├── PhrasebookView.tsx                 # Moje Zwroty (1 190 zwrotów A1–C2 + zawsze widoczna zakładka A0 słowa (N) i import CSV, SRS, Shadowing WPM, licznik „Osłuchano w Radiu: X×”)
         ├── ScenariosView.tsx                  # Symulator Egzaminu Ustnego na Czas + 40 scenariuszy
         ├── CustomTopicsView.tsx               # Generator własnych tematów AI
         ├── AnalyticsView.tsx                  # Historia raportów sesji i wykresy trendów SVG
