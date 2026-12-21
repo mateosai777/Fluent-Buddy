@@ -1,8 +1,8 @@
 # CLAUDE.md — Instrukcje Systemowe, Architektoniczne i Protokół Odtworzenia Aplikacji 1:1
 
 > **Projekt:** Fluent Buddy – AI English Speaking Coach  
-> **Wersja architektury:** `v3.28.0` (Build `4090` / `201226-1230`, Stan na: `2026-12-20`)  
-> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.28.0'`, `APP_BUILD_NUMBER = 4090`)  
+> **Wersja architektury:** `v3.29.0` (Build `4100` / `211226-1135`, Stan na: `2026-12-21`)  
+> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.29.0'`, `APP_BUILD_NUMBER = 4100`)  
 > **Repozytorium GitHub OTA:** `mateosai777/Fluent-Buddy` (gałąź `main`)  
 > **Punkty przywracania (Automatyczne Backupy Wydań):** `/backups/releases/release_backup_v*_before_v*.tar.gz` oraz `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`  
 > **Przeznaczenie pliku:** Ten plik jest główną instrukcją systemową dla **Claude AI**, **Google AI Studio Build** oraz każdego inżyniera/agenta AI do pełnego odtworzenia aplikacji 1:1 oraz kontynuacji prac po wyczyszczeniu kontekstu rozmowy. Przeczytaj go w całości przed edycją jakiegokolwiek pliku.
@@ -15,7 +15,7 @@ Gdy zaczynasz nową sesję, odtwarzasz aplikację od zera lub przejmujesz projek
 
 1. **Przeczytaj ten plik (`/CLAUDE.md`)** — zawiera nienaruszalne reguły biznesowe i architektoniczne (sekcja 2), drzewo plików (sekcja 3), architekturę stanu i audio samochodowego Audi MIB3 / Android Auto (sekcja 4) oraz instrukcje wdrażania nowych funkcji i wydań OTA/APK (sekcja 5).
 2. **Przeczytaj `/PROJECT_IDENTITY.md`** — zawiera pełną specyfikację techniczną wszystkich endpointów API, dokładny opis każdego pliku i funkcji, schematy `localStorage` / `sessionStorage`, opis 6 Filarów Szybkiego Przyswajania Mowy, specyfikację modułu **Kierowca (`CarDriverView.tsx` + `CarMediaBrowserService.java`)** oraz wzory algorytmów.
-3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **28 etapów** budowy aplikacji (`v1.0` → `v3.28.0`).
+3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **29 etapów** budowy aplikacji (`v1.0` → `v3.29.0`).
 4. **Komendy Odtworzenia, Budowania i Weryfikacji Aplikacji:**
    - Instalacja zależności: `npm install`
    - Weryfikacja typów TypeScript: `npm run lint` (`tsc --noEmit`)
@@ -45,7 +45,8 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
 
 ### B. Silnik Hybrydowy Groq LPU („Voice Turbo”) ↔ Google Gemini (`server/buddy/groq.service.ts` & `server/buddy/model-quota.ts`)
 1. **Architektura Dual-Engine (`aiProvider: 'auto' | 'groq' | 'gemini'`):**
-   - `server/buddy/groq.service.ts` obsługuje `whisper-large-v3-turbo` (STT w ~150 ms) oraz `llama-3.3-70b-versatile` / `llama-3.1-8b-instant` (czat SSE i detekcja słów PL→EN) z automatycznym dwukierunkowym failoverem do Google Gemini (`gemini-3.1-flash-lite` / `gemini-3.8-flash`).
+   - `server/buddy/groq.service.ts` obsługuje `whisper-large-v3-turbo` (STT w ~150 ms) oraz `llama-3.3-70b-versatile` / `llama-3.1-8b-instant` (czat SSE i detekcja słów PL→EN) z automatycznym dwukierunkowym failoverem do Google Gemini (`gemini-3.5-flash-lite` / `gemini-3.1-flash-lite` / `gemini-3.8-flash`).
+   - `server/buddy/model-benchmark.ts` (`POST /api/buddy/benchmark-models`) w trybie **`Auto Hybrid` (`aiProvider: 'auto'`)** automatycznie mierzy czas odpowiedzi wszystkich skonfigurowanych modeli Groq i Gemini (cache 10 min) i kieruje rozmowę głosową do **najszybszego zdrowego modelu**.
 2. **Zakaz używania wycofanych modeli Gemini:** Modele `gemini-2.5-*`, `gemini-2.0-*`, `gemini-1.5-*` oraz `gemini-3.5-transcribe` są wycofane i automatycznie mapowane przez `normalizeGeminiModel()` w `server/buddy/model-quota.ts`.
 
 ### C. Moje Zwroty (`src/views/PhrasebookView.tsx`), Tryb „Shadowing”, Poziom `A0` i Baza 1 190 Zwrotów (`src/data/*`)
@@ -95,14 +96,14 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
 
 ---
 
-## 3. Pełne Drzewo Plików Projektu (`v3.28.0`, Build `4090`)
+## 3. Pełne Drzewo Plików Projektu (`v3.29.0`, Build `4100`)
 
 ```text
 /
 ├── CLAUDE.md                                  # [AI CONTEXT] Główna instrukcja systemowa i protokół odtworzenia aplikacji 1:1
 ├── PROJECT_IDENTITY.md                        # [SPECIFICATION] Pełna dokumentacja techniczna, API, Android Auto, algorytmy i mapa funkcji
 ├── README.md                                  # [DOCS] Przewodnik użytkownika, konfiguracja ustawień i promptów
-├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 28 etapów budowy (v1.0 -> v3.28.0)
+├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 29 etapów budowy (v1.0 -> v3.29.0)
 ├── INSTALACJA_ANDROID_S22.md                  # [DOCS] Skrócona instrukcja instalacji APK i aktywacji w Android Auto
 ├── install.md                                 # [DOCS] Instrukcja instalacji PWA i Android APK
 ├── scripts/
@@ -172,22 +173,27 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
 
 ---
 
-## 4. Protokół Wydania Nowej Wersji, Budowania APK i Aktualizacji Mobilnej OTA
+## 4. Obowiązkowy Protokół Każdej Zmiany: Wersjonowanie, APK/OTA i Wysyłka na GitHub
 
-Przy każdym wydaniu nowej wersji aplikacji obowiązuje uproszczona procedura oparta na pojedynczym źródle prawdy:
+**ZASADA NADRZĘDNA (CRITICAL INVARIANT):**  
+**Każda zmiana wprowadzona w aplikacji MUSI zwiększać numer wersji i wysyłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`).**
+
+Przy każdej zmianie wykonaj obowiązkowo poniższą procedurę opartą na pojedynczym źródle prawdy:
 
 1. **Edytuj `/src/version.ts`:**
-   - Zaktualizuj `APP_VERSION = 'X.Y.Z'`, zwiększ `APP_BUILD_NUMBER` (np. o `+10`) i ustaw `APP_BUILD_LABEL = 'DDMMYY-HHMM'`.
-2. **Dopisz wpis do `RELEASE_HISTORY` w `/src/components/AppUpdateCard.tsx` oraz do `/TODO.md`.**
-3. **Uruchom kompilację APK i synchronizację manifestów:**
+   - Zwiększ `APP_VERSION = 'X.Y.Z'`, zwiększ `APP_BUILD_NUMBER` (np. o `+10`) i ustaw aktualny `APP_BUILD_LABEL = 'DDMMYY-HHMM'`.
+2. **Dopisz wpis do `RELEASE_HISTORY` w `/src/components/AppUpdateCard.tsx`, do `/TODO.md` oraz zaktualizuj nagłówki wersji w plikach instrukcji (`CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `INSTALACJA_ANDROID_S22.md`).**
+3. **Zsynchronizuj manifesty / zbuduj APK:**
    ```bash
+   node scripts/sync-version-and-manifest.mjs
+   # lub pełna kompilacja Android APK + backup wydania:
    bash android-apk/build-apk.sh
    ```
-   Skrypt automatycznie:
-   - Tworzy kopię zapasową poprzedniego wydania w `/backups/releases/release_backup_v<POPRZEDNIA>_before_v<NOWA>_<DATA>.tar.gz`,
-   - Wywołuje `scripts/sync-version-and-manifest.mjs`, który propaguje wersję z `src/version.ts` do `AndroidManifest.xml`, `MainActivity.java`, `twa-manifest.json`, `public/ota-manifest.json` i `dist/ota-manifest.json`,
-   - Buduje produkcyjny bundle Vite i kompiluje oraz podpisuje (`v2+v3`) plik `public/FluentBuddy-Android.apk` (oraz `dist/FluentBuddy-Android.apk`).
+   Skrypt automatycznie propaguje wersję z `src/version.ts` do `AndroidManifest.xml`, `MainActivity.java`, `twa-manifest.json`, `public/ota-manifest.json` i `dist/ota-manifest.json`.
 4. **Zweryfikuj kompilację i linter:**
    - Uruchom `compile_applet` oraz `lint_applet` (`tsc --noEmit`).
+5. **Wyślij najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`):**
+   - Użyj przycisku **„Backup + Wyślij na GitHub”** w karcie aktualizacji (`AppUpdateCard.tsx` / `performGitCommitAndPush` w `server/otaUpdate.service.ts`) lub panelu synchronizacji GitHub w AI Studio, aby opublikować aktualną wersję i zmiany w repozytorium.
+
 
 

@@ -47,13 +47,17 @@ import {
   getQuickWordTranslation,
   hasStaticPolishTranslation
 } from '../utils/wordTranslations';
-import type {
-  BuddySettings,
-  BuddyMemory,
-  BuddyAnalystReport,
-  CorrectionMode,
-  ActiveScenarioContext,
-  BuddyHintItem
+import {
+  DEFAULT_CORRECTION_GUIDELINES,
+  DEFAULT_CORRECTION_GUIDELINES_EN,
+  DEFAULT_CORRECTION_MODE_CONFIGS,
+  type BuddySettings,
+  type BuddyMemory,
+  type BuddyAnalystReport,
+  type CorrectionMode,
+  type CorrectionModeConfig,
+  type ActiveScenarioContext,
+  type BuddyHintItem
 } from '../types/buddy';
 import {
   speakText,
@@ -145,6 +149,7 @@ export const AiBuddyView: React.FC<AiBuddyViewProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [showCorrectionModeRules, setShowCorrectionModeRules] = useState(false);
   const [isHandsFree, setIsHandsFree] = useState(false);
 
   // Live Hints ("💡 Podpowiedź") state
@@ -1783,6 +1788,160 @@ export const AiBuddyView: React.FC<AiBuddyViewProps> = ({
                   </button>
                 ))}
               </div>
+
+              {/* Inline per-mode rules customizer (synced 1:1 with Settings → Buddy Settings) */}
+              {buddySettings.correctionMode !== 'off' && (() => {
+                const mode = buddySettings.correctionMode;
+                const modeLabel =
+                  mode === 'soft'
+                    ? lang === 'en' ? 'Soft' : 'Łagodne'
+                    : mode === 'balanced'
+                    ? lang === 'en' ? 'Balanced' : 'Zrównoważone'
+                    : lang === 'en' ? 'Strict' : 'Dokładne';
+                const defaultCfg = DEFAULT_CORRECTION_MODE_CONFIGS[mode];
+                const effectiveCfg: CorrectionModeConfig = {
+                  ...defaultCfg,
+                  ...(buddySettings.correctionModeConfigs?.[mode] || {})
+                };
+                const defaultGuideline =
+                  lang === 'en'
+                    ? DEFAULT_CORRECTION_GUIDELINES_EN[mode]
+                    : DEFAULT_CORRECTION_GUIDELINES[mode];
+                const customGuideline = buddySettings.customCorrectionGuidelines?.[mode];
+                const currentGuideline =
+                  typeof customGuideline === 'string' && customGuideline.length > 0
+                    ? customGuideline
+                    : defaultGuideline;
+
+                const updateCfg = (patch: Partial<CorrectionModeConfig>) => {
+                  const next = { ...(buddySettings.correctionModeConfigs || {}) };
+                  next[mode] = { ...(next[mode] || {}), ...patch };
+                  onUpdateBuddySettings({ correctionModeConfigs: next });
+                };
+
+                return (
+                  <div className="mt-1.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setShowCorrectionModeRules(prev => !prev)}
+                      className="w-full px-2.5 py-1.5 flex items-center justify-between text-[11px] font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-50/60 dark:hover:bg-indigo-950/40 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Pencil className="w-3 h-3" />
+                        <span>
+                          {lang === 'en'
+                            ? `Customize "${modeLabel}" rules`
+                            : `Dostosuj ustawienia trybu „${modeLabel}”`}
+                        </span>
+                      </span>
+                      {showCorrectionModeRules ? (
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      )}
+                    </button>
+                    {showCorrectionModeRules && (
+                      <div className="p-2.5 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2 text-[11px]">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                          <span className="font-medium text-slate-600 dark:text-slate-300">
+                            {lang === 'en' ? 'Show card from:' : 'Pokaż kartę od:'}
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {([1, 2, 3] as const).map(n => (
+                              <button
+                                key={n}
+                                type="button"
+                                onClick={() => updateCfg({ minMistakesToShow: n })}
+                                className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border cursor-pointer ${
+                                  effectiveCfg.minMistakesToShow === n
+                                    ? 'border-indigo-600 bg-indigo-600 text-white'
+                                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                {lang === 'en' ? `${n}+ err` : n === 1 ? '1 błędu' : `${n} błędów`}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1 text-[11px] text-slate-700 dark:text-slate-300">
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={effectiveCfg.showOnWeakOrUnclear}
+                              onChange={e => updateCfg({ showOnWeakOrUnclear: e.target.checked })}
+                              className="accent-indigo-600"
+                            />
+                            <span>{lang === 'en' ? 'Always on weak/unclear' : 'Zawsze przy słabym zdaniu'}</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={effectiveCfg.includeStyleSuggestions}
+                              onChange={e => updateCfg({ includeStyleSuggestions: e.target.checked })}
+                              className="accent-indigo-600"
+                            />
+                            <span>{lang === 'en' ? 'Style & naturalness' : 'Styl i naturalność'}</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={effectiveCfg.showNaturalRewrite}
+                              onChange={e => updateCfg({ showNaturalRewrite: e.target.checked })}
+                              className="accent-indigo-600"
+                            />
+                            <span>{lang === 'en' ? 'Full rewrite' : 'Pełna poprawna wersja'}</span>
+                          </label>
+                          <label className="flex items-center gap-1.5 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={effectiveCfg.showTipsPl}
+                              onChange={e => updateCfg({ showTipsPl: e.target.checked })}
+                              className="accent-indigo-600"
+                            />
+                            <span>{lang === 'en' ? 'Short PL tip' : 'Krótka wskazówka PL'}</span>
+                          </label>
+                        </div>
+
+                        <textarea
+                          rows={2}
+                          value={currentGuideline}
+                          onChange={e =>
+                            onUpdateBuddySettings({
+                              customCorrectionGuidelines: {
+                                ...(buddySettings.customCorrectionGuidelines || {}),
+                                [mode]: e.target.value
+                              }
+                            })
+                          }
+                          placeholder={defaultGuideline}
+                          className="w-full px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] text-slate-800 dark:text-slate-100 outline-none focus:ring-1 focus:ring-indigo-500"
+                        />
+
+                        <div className="flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextG = { ...(buddySettings.customCorrectionGuidelines || {}) };
+                              delete nextG[mode];
+                              const nextC = { ...(buddySettings.correctionModeConfigs || {}) };
+                              delete nextC[mode];
+                              onUpdateBuddySettings({
+                                customCorrectionGuidelines: nextG,
+                                correctionModeConfigs: nextC
+                              });
+                            }}
+                            className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+                          >
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            <span>{lang === 'en' ? 'Reset this mode' : 'Przywróć domyślne dla tego trybu'}</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Hands-Free Silence Timeout Slider (1.0s – 6.0s, step 0.2s) */}

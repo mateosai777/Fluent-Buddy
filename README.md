@@ -10,9 +10,9 @@ Na ekranie rozmowy czat startuje **bez sztucznego powitania** — o aktywnym sty
 
 | Plik | Przeznaczenie |
 | :--- | :--- |
-| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.28.0`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, drzewo plików i instrukcje wdrażania nowych funkcji. |
-| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.28.0`)** — drzewo wszystkich plików, katalog 15 endpointów API, opis wszystkich funkcji (w tym 6 Filarów i Trybu Samochodowego), schemat `localStorage` i wzory algorytmów. |
-| **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–28)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
+| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.29.0`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, obowiązkowe wersjonowanie i wysyłka na GitHub przy każdej zmianie, drzewo plików. |
+| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.29.0`)** — drzewo wszystkich plików, katalog 16 endpointów API, opis wszystkich funkcji (w tym 6 Filarów, Trybu Samochodowego i benchmarku Auto Hybrid), schemat `localStorage` i wzory algorytmów. |
+| **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–29)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
 | **[`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md)** | **Instrukcja Android APK & Android Auto** — instalacja `FluentBuddy-Android.apk` oraz konfiguracja w Audi A4 B9.5 (2023 MIB3). |
 | **[`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)** | **Instrukcja Przywracania Kopii Zapasowej (`.tar.gz`)** — powrót 1 komendą do wersji sprzed wdrożenia Etapu 19 (`/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`). |
 | **[`/install.md`](./install.md)** | **Instrukcja Instalacji PWA** — instalacja na komputerze, smartfonach Android (w tym generowanie `.apk`) oraz iOS. |
@@ -182,8 +182,12 @@ W zakładce **Ustawienia → Studio Wyglądu → `⚡ 6 Filarów Szybkiej Nauki`
    - **Praca po zablokowaniu/wygaszeniu ekranu:** silnik timerów Web Worker (`backgroundTimer.ts`), oscylator Web Audio `-90 dBFS`, tryb **AMOLED Black (0 nitów)** z utrzymanym `WakeLock`, Android `Foreground Service` oraz automatyczne wyciszanie radia FM/DAB w Audi MIB3 (`CONTENT_TYPE_MUSIC` + `AUDIOFOCUS_GAIN`).
 2. **Dwutorowa Poprawa Błędów na Żywo w Czacie z AI Buddy (`POST /api/buddy/realtime-correction`):**
    - Każda wypowiedź użytkownika w czacie AI Buddy jest równolegle oceniana bez opóźniania rozmowy głosowej: poprawne zdania (w tym poprawne synonimy o tym samym sensie!) otrzymują zielony znacznik *✓ Poprawnie i naturalnie*, a zdania z błędami pokazują kartę z pełną poprawną wersją, polskim wyjaśnieniem, odsłuchem i zapisem do powtórek.
-3. **Aktualizacje OTA i Wysyłka na GitHub 1-Klik (`AppUpdateCard.tsx`):**
+3. **Obowiązkowe Wersjonowanie i Wysyłka na GitHub (`AppUpdateCard.tsx`):**
+   - **Zasada projektu:** Każda zmiana w aplikacji zwiększa numer wersji (`/src/version.ts`, `RELEASE_HISTORY`, manifesty) oraz wysyła najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`).
    - Karta aktualizacji obsługuje wysyłkę 1-Klik (*Backup + Wyślij na GitHub*) z weryfikacją uprawnienia **`[✓] repo`** w tokenie GitHub PAT (`ghp_...`) eliminującą błąd *„Not Found”*.
+4. **Automatyczny Wybór Najszybszego Modelu (Auto Hybrid) i Reguły Trybów Korekty:**
+   - W trybie **`Auto Hybrid`** aplikacja automatycznie sprawdza dostępne modele Groq i Gemini, mierzy ich czas odpowiedzi (`POST /api/buddy/benchmark-models`) i kieruje rozmowę głosową do najszybszego zdrowego modelu.
+   - Dla każdego trybu korekty (**Łagodne / Zrównoważone / Dokładne**) można osobno edytować próg wyświetlania karty (`od 1 / 2 / 3 błędów`), uwzględnianie stylu, pokazywanie pełnej poprawnej wersji, wskazówki PL oraz własne wytyczne dla AI (w *Ustawieniach* i w szufladzie *Konfiguruj* w oknie AI Buddy).
 
 ---
 

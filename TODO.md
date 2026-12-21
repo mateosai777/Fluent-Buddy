@@ -1,9 +1,9 @@
 # TODO.md – Pełny Kontekst, Historia Zmian, Architektura i Instrukcja Odtworzenia Fluent Buddy
 
-> **Ostatnia aktualizacja:** `2026-12-20` (**`v3.28.0`**, Build **`4090`**, `APP_BUILD_LABEL = '201226-1230'`)  
+> **Ostatnia aktualizacja:** `2026-12-21` (**`v3.29.0`**, Build **`4100`**, `APP_BUILD_LABEL = '211226-1135'`)  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` (tworzone automatycznie przy każdym `bash android-apk/build-apk.sh`) oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)).
 
-Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach** (Etapy 1–28), listę wdrożonych zmian architektonicznych, kompletną mapę plików oraz instrukcję 1:1 odtworzenia całego systemu od zera.
+Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach** (Etapy 1–29), listę wdrożonych zmian architektonicznych, kompletną mapę plików oraz instrukcję 1:1 odtworzenia całego systemu od zera.
 > **Dokumenty identyfikacyjne dla AI i programistów:** Zobacz również **[`/CLAUDE.md`](./CLAUDE.md)** (instrukcje systemowe dla AI i protokół odtworzenia aplikacji 1:1), **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** (pełna specyfikacja techniczna wszystkich plików, funkcji, endpointów API i algorytmów) oraz **[`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md)** (instrukcja instalacji APK na Samsung Galaxy S22 i aktywacji w Android Auto Audi A4 B9.5 2023 MIB3).
 
 ---
@@ -435,16 +435,40 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
   - Przeanalizowano wszystkie 1 190 zwrotów i rozszerzono `CEFR_RECALIBRATED_LEVEL_OVERRIDES` do **151 zweryfikowanych korekt poziomów** (`0` martwych ID; usunięto błędnie zawyżone wpisy z C1→B2). Końcowy rozkład: **`A1: 332`**, **`A2: 309`**, **`B1: 312`**, **`B2: 199`**, **`C1: 33`**, **`C2: 5`** (wszystkie zmiany synchronizują się z `localStorage` bez utraty postępów SRS).
 - [x] **6. `[2026-12-20 12:30]` Wydanie `v3.28.0` (Build `4090`) i pełna aktualizacja dokumentacji (`src/version.ts`, `AppUpdateCard.tsx`, `CLAUDE.md`, `TODO.md`, `PROJECT_IDENTITY.md`, `README.md`, `INSTALACJA_ANDROID_S22.md`)**.
 
+### Etap 29: Konfigurowalne Reguły Korekty per Tryb, Auto Hybrid Benchmark Najszybszego Modelu & Obowiązkowa Reguła Wersjonowania/GitHub (`v3.29.0`, Build `4100`, `2026-12-21`)
+- [x] **1. Poprawki FastTalk, AI Buddy `"Failed to fetch"`, układu okna rozmowy i rygorystycznej korekty `"I have a 20 years old"`**:
+  - **FastTalk**: po poprawnej odpowiedzi nie czeka do końca timera — zaznacza sukces i od razu przechodzi do kolejnego zwrotu.
+  - **AI Buddy `"Failed to fetch"`**: zmieniono domyślny model na szybki `gemini-3.5-flash-lite` oraz utwardzono timeouty i ponowienia.
+  - **Układ okna AI Buddy**: pasek *„Napisz lub powiedz coś po angielsku”* przylega bezpośrednio nad dolnym menu dzięki dynamicznym zmiennym `--fb-header-h` / `--fb-bottom-nav-h` (`ResizeObserver`).
+  - **Korekta `"I have a 20 years old"`**: naprawiono wyłapywanie błędu wieku i wyświetlanie poprawki `"I am 20 years old"` w trybie dokładnym (`strict`) i zrównoważonym (`balanced`).
+- [x] **2. Personalizacja ustawień dla każdego trybu korekty (`src/types/buddy.ts`, `server/buddy/buddy.types.ts`, `src/services/buddyStorage.ts`, `server/buddy/buddy.settings.ts`, `server/buddy/buddy.realtime-correction.ts`, `src/components/BuddySettings.tsx`, `src/views/AiBuddyView.tsx`)**:
+  - Dodano `CorrectionModeConfig` i `correctionModeConfigs` na `BuddySettings` dla trybów `soft` (łagodne), `balanced` (zrównoważone) i `strict` (dokładne):
+    - próg wyświetlania karty korekty (`minMistakesToShow`: `1` / `2` / `3` błędy),
+    - `showOnWeakOrUnclear` (zawsze przy słabym lub niejasnym zdaniu),
+    - `includeStyleSuggestions` (uwzględniaj styl i naturalność — domyślnie `true` tylko w `strict`),
+    - `showNaturalRewrite` (pokaż pełną poprawną wersję zdania),
+    - `showTipsPl` (pokaż krótką wskazówkę po polsku),
+    - oraz edytowalne wytyczne dla AI per tryb.
+  - Wcześniejsze identyczne zachowanie `balanced` i `strict` zostało rozdzielone i oparte o `getEffectiveModeConfig(settings)`.
+  - Dodano edytor reguł w **Ustawienia → Rozmowa** oraz zwijany panel *„Dostosuj ustawienia trybu”* bezpośrednio w szufladzie **AI Buddy → Konfiguruj**.
+- [x] **3. Silnik Rozmowy Voice — automatyczny benchmark i wybór najszybszego modelu w `Auto Hybrid` (`server/buddy/model-benchmark.ts`, `server/buddy/buddy.service.ts`, `server.ts`, `src/services/buddyApi.ts`, `src/views/SettingsView.tsx`)**:
+  - Dodano równoległy benchmark modeli Gemini (`gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`, `gemini-3.8-flash`, `gemini-4-hydrogen` + własne) i Groq (`llama-3.1-8b-instant`, `llama-3.3-70b-versatile` + własny) z limitem `4500ms` i cache 10-minutowym per odcisk kluczy API.
+  - Dodano endpoint **`POST /api/buddy/benchmark-models`** oraz automatyczne uruchamianie benchmarku w tle przy `aiProvider === 'auto'`, z wyborem najszybszego sprawnego dostawcy i modelu (oraz fallback cross-provider).
+  - W **Ustawienia → Zaawansowane → Silnik Rozmowy Voice** dodano przycisk *„Sprawdź szybkość modeli”* i ranking opóźnień (ms) z wyróżnieniem najszybszego modelu (`★`).
+- [x] **4. Obowiązkowa reguła wersjonowania i publikacji na GitHub**:
+  - Do instrukcji projektu (`CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `TODO.md`) dopisano wymóg: **każda zmiana w aplikacji musi podnosić wersję (`src/version.ts` + `RELEASE_HISTORY` + manifesty) oraz wysyłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`)**.
+- [x] **5. `[2026-12-21 11:35]` Wydanie `v3.29.0` (Build `4100`) i aktualizacja dokumentacji (`src/version.ts`, `AppUpdateCard.tsx`, `CLAUDE.md`, `TODO.md`, `PROJECT_IDENTITY.md`, `README.md`, `INSTALACJA_ANDROID_S22.md`)**.
+
 ---
 
-## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.28.0`, Build `4090`)
+## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.29.0`, Build `4100`)
 
 ```text
 /
-├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.28.0)
-├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.28.0)
+├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.29.0)
+├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.29.0)
 ├── README.md                              # Przewodnik użytkownika, konfiguracja Groq LPU / Gemini, 6 Filarów i Trybu Kierowcy
-├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–28, stan na: 2026-12-20)
+├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–29, stan na: 2026-12-21)
 ├── INSTALACJA_ANDROID_S22.md              # Skrócona instrukcja pobrania FluentBuddy-Android.apk i aktywacji w Android Auto
 ├── install.md                             # Instrukcja instalacji PWA i natywnego pakietu Android APK
 ├── BACKUP_2026-12-02_01-38.md             # Instrukcja przywrócenia archiwum tar.gz
@@ -466,15 +490,17 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
 │   │   └── buddy.analyst.txt              # Prompt analityka JSON po zakończeniu sesji
 │   └── buddy/
 │       ├── model-quota.ts                 # Rejestr limitów modeli Gemini (429/404) i dobór zdrowego łańcucha fallback
+│       ├── model-benchmark.ts             # Równoległy benchmark szybkości Gemini/Groq (cache 10 min) dla Auto Hybrid
 │       ├── groq.service.ts                # Klient Groq LPU (whisper-large-v3-turbo STT, Llama 3.3 70B / 3.1 8B SSE & JSON)
-│       ├── buddy.types.ts                 # Typy backendowe BuddySettings, AIProvider, ExamSimulationConfig, ActiveScenarioContext
-│       ├── buddy.settings.ts              # Walidacja ustawień validateBuddySettings()
+│       ├── buddy.types.ts                 # Typy backendowe BuddySettings, CorrectionModeConfig, AIProvider, ExamSimulationConfig, ActiveScenarioContext
+│       ├── buddy.settings.ts              # Walidacja ustawień validateBuddySettings() + correctionModeConfigs
 │       ├── buddy.prompt.ts                # Dwuwarstwowy builder promptu + formatCompactMemory() + obsługa Misji 3 Zwrotów
 │       ├── buddy.word-recovery.ts         # Słownik 230+ polskich słów + indeks 890 zwrotów + równoległy detektor AI
-│       ├── buddy.service.ts               # Hybrydowy silnik rozmowy (Groq LPU <-> Gemini SSE streaming)
+│       ├── buddy.realtime-correction.ts   # Korekta na żywo per tryb (łagodne/zrównoważone/dokładne + własne reguły użytkownika)
+│       ├── buddy.service.ts               # Hybrydowy silnik rozmowy (Groq LPU <-> Gemini SSE streaming + Auto Hybrid routing)
 │       └── buddy.analyst.ts               # Asynchroniczny analityk rozmowy po sesji
 └── src/
-    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.28.0', APP_BUILD_NUMBER = 4090)
+    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.29.0', APP_BUILD_NUMBER = 4100)
     ├── App.tsx                            # Główny stan aplikacji, synchronizacja ustawień/SRS/pasywnej ekspozycji Radio/raportów tras/kolejki powtórek, nawigacja, Backup JSON v3
     ├── types.ts                           # Typy ogólne aplikacji (PhraseLevel 'A0' | EnglishLevel, UserPreferences, AppearanceConfig, CarDrivePhraseReportItem, PhraseItem z passiveExposureCount)
     ├── utils/
@@ -528,4 +554,6 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
    ```bash
    tar -xzf backups/releases/release_backup_v3.25.2_before_v3.25.3_*.tar.gz
    ```
+6. **Obowiązkowa procedura wydawania każdej zmiany (Wersjonowanie + GitHub):**
+   - Każda zmiana funkcjonalna lub poprawka błędu **musi** podnieść `APP_VERSION`, `APP_BUILD_NUMBER` i `APP_BUILD_LABEL` w `src/version.ts`, dopisać wpis na górze `RELEASE_HISTORY` w `src/components/AppUpdateCard.tsx`, uruchomić `node scripts/sync-version-and-manifest.mjs`, zaktualizować dokumentację (`CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `TODO.md`) oraz wysłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`).
 

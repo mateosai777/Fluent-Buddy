@@ -3,10 +3,12 @@ import { Plus, X, Download, Upload, Check, RotateCcw, Pencil } from "lucide-reac
 import {
   DEFAULT_CORRECTION_GUIDELINES,
   DEFAULT_CORRECTION_GUIDELINES_EN,
+  DEFAULT_CORRECTION_MODE_CONFIGS,
   type BuddySettings,
   type BuddyMemory,
   type CEFRLevel,
-  type CorrectionMode
+  type CorrectionMode,
+  type CorrectionModeConfig
 } from "../types/buddy";
 import { useLanguage } from "../i18n/LanguageContext";
 
@@ -321,16 +323,18 @@ export default function BuddySettingsPanel({
                 : "To dokładnie to samo ustawienie co „Tryb korekty Buddy” w oknie rozmowy AI Buddy (pełna synchronizacja 1:1). Poniżej możesz również edytować wytyczne dla każdego z 4 trybów."}
             </p>
           </div>
-          {settings.customCorrectionGuidelines &&
-            Object.values(settings.customCorrectionGuidelines).some(v => Boolean(v && v.trim())) && (
+          {((settings.customCorrectionGuidelines &&
+            Object.values(settings.customCorrectionGuidelines).some(v => Boolean(v && v.trim()))) ||
+            (settings.correctionModeConfigs &&
+              Object.values(settings.correctionModeConfigs).some(v => Boolean(v && Object.keys(v).length > 0)))) && (
               <button
                 type="button"
-                onClick={() => onChange({ customCorrectionGuidelines: {} })}
+                onClick={() => onChange({ customCorrectionGuidelines: {}, correctionModeConfigs: {} })}
                 className="px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-center cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>
-                  {isEn ? "Reset all guidelines to default" : "Przywróć domyślne wytyczne"}
+                  {isEn ? "Reset all mode rules" : "Przywróć domyślne reguły"}
                 </span>
               </button>
             )}
@@ -351,6 +355,30 @@ export default function BuddySettingsPanel({
               typeof customVal === "string" &&
               customVal.trim().length > 0 &&
               customVal.trim() !== defaultGuideline.trim();
+            const defaultModeCfg = DEFAULT_CORRECTION_MODE_CONFIGS[mode.value];
+            const customModeCfg = settings.correctionModeConfigs?.[mode.value];
+            const effectiveModeCfg: CorrectionModeConfig = {
+              ...defaultModeCfg,
+              ...(customModeCfg || {})
+            };
+            const isCustomConfig = Boolean(
+              customModeCfg && Object.keys(customModeCfg).length > 0 &&
+              (effectiveModeCfg.minMistakesToShow !== defaultModeCfg.minMistakesToShow ||
+                effectiveModeCfg.showOnWeakOrUnclear !== defaultModeCfg.showOnWeakOrUnclear ||
+                effectiveModeCfg.includeStyleSuggestions !== defaultModeCfg.includeStyleSuggestions ||
+                effectiveModeCfg.showNaturalRewrite !== defaultModeCfg.showNaturalRewrite ||
+                effectiveModeCfg.showTipsPl !== defaultModeCfg.showTipsPl)
+            );
+            const hasAnyCustom = isCustomGuideline || isCustomConfig;
+
+            const updateModeConfig = (patch: Partial<CorrectionModeConfig>) => {
+              const nextConfigs = { ...(settings.correctionModeConfigs || {}) };
+              nextConfigs[mode.value] = {
+                ...(nextConfigs[mode.value] || {}),
+                ...patch
+              };
+              onChange({ correctionModeConfigs: nextConfigs });
+            };
 
             return (
               <div
@@ -381,9 +409,9 @@ export default function BuddySettingsPanel({
                         {isEn ? mode.labelEn : mode.labelPl}
                       </span>
                       <span className="flex items-center gap-1.5">
-                        {isCustomGuideline && (
+                        {hasAnyCustom && (
                           <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 dark:bg-amber-900/60 text-amber-700 dark:text-amber-300">
-                            {isEn ? "Edited" : "Własne wytyczne"}
+                            {isEn ? "Customized" : "Własne"}
                           </span>
                         )}
                         {selected && (
@@ -400,6 +428,72 @@ export default function BuddySettingsPanel({
                   </span>
                 </label>
 
+                {/* Structured rule controls for Soft / Balanced / Strict */}
+                {mode.value !== "off" && (
+                  <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/80 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                        {isEn ? "Show card starting from:" : "Pokaż kartę korekty od:"}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {([1, 2, 3] as const).map(n => (
+                          <button
+                            key={n}
+                            type="button"
+                            onClick={() => updateModeConfig({ minMistakesToShow: n })}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-colors cursor-pointer ${
+                              effectiveModeCfg.minMistakesToShow === n
+                                ? "border-indigo-600 bg-indigo-600 text-white"
+                                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            {isEn ? `${n}+ err` : n === 1 ? "1 błędu" : `${n} błędów`}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-1.5 text-[11px] text-slate-700 dark:text-slate-300">
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={effectiveModeCfg.showOnWeakOrUnclear}
+                          onChange={e => updateModeConfig({ showOnWeakOrUnclear: e.target.checked })}
+                          className="accent-indigo-600 rounded"
+                        />
+                        <span>{isEn ? "Always show on weak/unclear phrasing" : "Zawsze przy słabym lub niejasnym zdaniu"}</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={effectiveModeCfg.includeStyleSuggestions}
+                          onChange={e => updateModeConfig({ includeStyleSuggestions: e.target.checked })}
+                          className="accent-indigo-600 rounded"
+                        />
+                        <span>{isEn ? "Include style & naturalness suggestions" : "Uwzględniaj styl i naturalność"}</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={effectiveModeCfg.showNaturalRewrite}
+                          onChange={e => updateModeConfig({ showNaturalRewrite: e.target.checked })}
+                          className="accent-indigo-600 rounded"
+                        />
+                        <span>{isEn ? "Show full natural sentence rewrite" : "Pokaż pełną poprawną wersję zdania"}</span>
+                      </label>
+                      <label className="flex items-center gap-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={effectiveModeCfg.showTipsPl}
+                          onChange={e => updateModeConfig({ showTipsPl: e.target.checked })}
+                          className="accent-indigo-600 rounded"
+                        />
+                        <span>{isEn ? "Show short Polish tip" : "Pokaż krótką wskazówkę po polsku"}</span>
+                      </label>
+                    </div>
+                  </div>
+                )}
+
                 {/* Editable Guidelines for this mode */}
                 <div className="pt-2 border-t border-slate-200/70 dark:border-slate-800/80 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
@@ -411,13 +505,18 @@ export default function BuddySettingsPanel({
                           : `Wytyczne dla AI (tryb: ${mode.labelPl}):`}
                       </span>
                     </label>
-                    {isCustomGuideline && (
+                    {hasAnyCustom && (
                       <button
                         type="button"
                         onClick={() => {
                           const nextMap = { ...(settings.customCorrectionGuidelines || {}) };
                           delete nextMap[mode.value];
-                          onChange({ customCorrectionGuidelines: nextMap });
+                          const nextConfigs = { ...(settings.correctionModeConfigs || {}) };
+                          delete nextConfigs[mode.value];
+                          onChange({
+                            customCorrectionGuidelines: nextMap,
+                            correctionModeConfigs: nextConfigs
+                          });
                         }}
                         className="text-[10px] font-semibold text-rose-600 dark:text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
                       >

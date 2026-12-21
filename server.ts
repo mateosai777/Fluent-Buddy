@@ -10,6 +10,7 @@ import { generateBuddyReply, streamBuddyReply } from './server/buddy/buddy.servi
 import { validateBuddySettings } from './server/buddy/buddy.settings';
 import { analyzeBuddyConversation } from './server/buddy/buddy.analyst';
 import { analyzeRealtimeCorrection } from './server/buddy/buddy.realtime-correction';
+import { benchmarkAvailableModels } from './server/buddy/model-benchmark';
 import {
   DEFAULT_PRIMARY_MODEL,
   DEFAULT_FALLBACK_MODEL,
@@ -322,6 +323,27 @@ async function startServer() {
       console.error('Buddy realtime correction error:', error);
       return res.status(500).json({
         error: error?.message || 'Realtime correction failed'
+      });
+    }
+  });
+
+  // Automatic voice model speed benchmark (/api/buddy/benchmark-models)
+  app.post('/api/buddy/benchmark-models', async (req, res) => {
+    try {
+      const { apiKey, groqApiKey, primaryModel, fallbackModel, groqModel, force } = req.body || {};
+      const report = await benchmarkAvailableModels({
+        geminiApiKey: typeof apiKey === 'string' ? apiKey : undefined,
+        groqApiKey: typeof groqApiKey === 'string' ? groqApiKey : undefined,
+        primaryModel: typeof primaryModel === 'string' ? primaryModel : undefined,
+        fallbackModel: typeof fallbackModel === 'string' ? fallbackModel : undefined,
+        groqModel: typeof groqModel === 'string' ? groqModel : undefined,
+        force: Boolean(force)
+      });
+      return res.json(report);
+    } catch (error: any) {
+      console.error('Model benchmark error:', error);
+      return res.status(500).json({
+        error: error?.message || 'Nie udało się sprawdzić szybkości modeli.'
       });
     }
   });

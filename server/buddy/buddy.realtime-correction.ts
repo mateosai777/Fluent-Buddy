@@ -12,14 +12,36 @@ import {
   DEFAULT_GROQ_CHAT_MODEL,
   DEFAULT_GROQ_FAST_MODEL
 } from "./groq.service";
-import type {
-  AIProvider,
-  BuddyMessage,
-  BuddySettings,
-  RealtimeCorrectionResult,
-  RealtimeMistakeItem,
-  UtteranceQuality
+import {
+  DEFAULT_CORRECTION_MODE_CONFIGS,
+  type AIProvider,
+  type BuddyMessage,
+  type BuddySettings,
+  type CorrectionModeConfig,
+  type RealtimeCorrectionResult,
+  type RealtimeMistakeItem,
+  type UtteranceQuality
 } from "./buddy.types";
+
+function getEffectiveModeConfig(settings: BuddySettings): CorrectionModeConfig {
+  const base = DEFAULT_CORRECTION_MODE_CONFIGS[settings.correctionMode] || DEFAULT_CORRECTION_MODE_CONFIGS.balanced;
+  const custom = settings.correctionModeConfigs?.[settings.correctionMode];
+  if (!custom) return base;
+  return {
+    minMistakesToShow:
+      custom.minMistakesToShow === 1 || custom.minMistakesToShow === 2 || custom.minMistakesToShow === 3
+        ? custom.minMistakesToShow
+        : base.minMistakesToShow,
+    showOnWeakOrUnclear:
+      typeof custom.showOnWeakOrUnclear === "boolean" ? custom.showOnWeakOrUnclear : base.showOnWeakOrUnclear,
+    includeStyleSuggestions:
+      typeof custom.includeStyleSuggestions === "boolean" ? custom.includeStyleSuggestions : base.includeStyleSuggestions,
+    showNaturalRewrite:
+      typeof custom.showNaturalRewrite === "boolean" ? custom.showNaturalRewrite : base.showNaturalRewrite,
+    showTipsPl:
+      typeof custom.showTipsPl === "boolean" ? custom.showTipsPl : base.showTipsPl
+  };
+}
 
 const ANALYZER_TIMEOUT_MS = 6500;
 
@@ -237,6 +259,7 @@ function buildRealtimeCorrectionPrompt(
     .map(m => `${m.role === "user" ? "Learner" : "Buddy"}: ${m.text}`)
     .join("\n");
 
+  const modeConfig = getEffectiveModeConfig(settings);
   const customRule = settings.customCorrectionGuidelines?.[settings.correctionMode]?.trim();
   const modeRule = customRule
     ? `Active correction mode (${settings.correctionMode.toUpperCase()} — user custom rule): ${customRule}`
@@ -245,6 +268,9 @@ function buildRealtimeCorrectionPrompt(
     : settings.correctionMode === "strict"
     ? "Active correction mode: STRICT (catch all genuine grammar, tense, article, preposition, collocation, and unnatural calque errors — STILL NEVER flag valid synonyms or already-correct natural sentences!)."
     : "Active correction mode: BALANCED (catch all genuine grammar, tense, article, preposition, wrong word, and unnatural collocation errors while keeping tone warm and supportive).";
+  const styleRule = modeConfig.includeStyleSuggestions
+    ? "- Style & naturalness suggestions: ENABLED (you may flag clearly unnatural or awkward phrasing as category 'style' when it genuinely helps sound more natural — still NEVER flag valid synonyms)."
+    : "- Style & naturalness suggestions: DISABLED (focus on grammar, vocabulary, and collocation errors; do NOT emit category 'style' nitpicks).";
 
   return `You are a fair, accurate real-time English language coach evaluating ONE spoken/typed utterance from a Polish learner practicing English.
 
@@ -252,6 +278,7 @@ LEARNER PROFILE:
 - CEFR level: ${settings.cefrLevel}
 - English variety: ${settings.englishVariant || "American"}
 - ${modeRule}
+${styleRule}
 
 RECENT CONVERSATION CONTEXT:
 ${recentContext || "(Start of conversation)"}
@@ -314,6 +341,8 @@ function sanitizeAndFinalizeResult(
   const rawQuality = String(raw.quality || "").toLowerCase().trim() as UtteranceQuality;
   let quality: UtteranceQuality = VALID_QUALITIES.has(rawQuality) ? rawQuality : "great";
 
+  const modeConfig = getEffectiveModeConfig(settings);
+
   // Deduplicate and filter out no-op / stylistic synonym false positives
   const seenKeys = new Set<string>();
   const cleanedMistakes: RealtimeMistakeItem[] = [];
@@ -328,6 +357,7 @@ function sanitizeAndFinalizeResult(
 
       if (!original || !correction || !explanation) continue;
       if (normalizeComparable(original) === normalizeComparable(correction)) continue;
+      if (category === "style" && !modeConfig.includeStyleSuggestions) continue;
 
       const dedupKey = `${normalizeComparable(original)}->${normalizeComparable(correction)}`;
       if (seenKeys.has(dedupKey)) continue;
@@ -342,14 +372,36 @@ function sanitizeAndFinalizeResult(
     }
   }
 
-  let naturalRewrite = String(raw.naturalRewrite || "").trim();
+  let naturalRewrite = modeConfig.showNaturalRewrite
+    ? String(raw.naturalRewrite || "").trim()
+    : "";
   const intendedMeaningPl = String(raw.intendedMeaningPl || "").trim();
-  const tipPl = String(raw.tipPl || "").trim();
+  const tipPl = modeConfig.showTipsPl
+    ? String(raw.tipPl || "").trim()
+    : "";
   const isValidAlternative = Boolean(raw.isValidAlternative);
 
   // If naturalRewrite is identical to the user's message (ignoring punctuation/case), clear it
   if (naturalRewrite && normalizeComparable(naturalRewrite) === normalizeComparable(userMessage)) {
     naturalRewrite = "";
+  }
+
+  // If style-only mistakes were filtered out and no other mistakes remain, treat as great
+  if (
+    !modeConfig.includeStyleSuggestions &&
+    Array.isArray(raw.mistakes) &&
+    raw.mistakes.length > 0 &&
+    cleanedMistakes.length === 0 &&
+    quality !== "weak" &&
+    quality !== "unclear"
+  ) {
+    return {
+      quality: "great",
+      hasErrors: false,
+      shouldDisplay: false,
+      mistakes: [],
+      isValidAlternative: true
+    };
   }
 
   // Enforce consistency: if marked great & no mistakes, ensure zero errors
@@ -388,27 +440,15 @@ function sanitizeAndFinalizeResult(
     cleanedMistakes.length > 0 || quality === "weak" || quality === "unclear";
 
   let shouldDisplay = false;
-  switch (settings.correctionMode) {
-    case "off":
-      shouldDisplay = false;
-      break;
-    case "soft":
-      // Gentle mode: surface when weak/unclear or multiple real errors
-      shouldDisplay =
-        quality === "weak" ||
-        quality === "unclear" ||
-        cleanedMistakes.length >= 2;
-      break;
-    case "balanced":
-      shouldDisplay =
-        hasErrors && (cleanedMistakes.length > 0 || Boolean(naturalRewrite));
-      break;
-    case "strict":
-      shouldDisplay =
-        hasErrors && (cleanedMistakes.length > 0 || Boolean(naturalRewrite));
-      break;
-    default:
-      shouldDisplay = hasErrors;
+  if (settings.correctionMode === "off") {
+    shouldDisplay = false;
+  } else {
+    const severeTriggered =
+      modeConfig.showOnWeakOrUnclear && (quality === "weak" || quality === "unclear");
+    const countTriggered = cleanedMistakes.length >= modeConfig.minMistakesToShow;
+    const singleRewriteFallback =
+      modeConfig.minMistakesToShow === 1 && hasErrors && Boolean(naturalRewrite);
+    shouldDisplay = severeTriggered || countTriggered || singleRewriteFallback;
   }
 
   return {

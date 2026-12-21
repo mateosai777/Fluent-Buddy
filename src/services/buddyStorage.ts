@@ -87,6 +87,24 @@ export function loadBuddySettings(): BuddySettings {
                 ? { strict: parsed.customCorrectionGuidelines.strict }
                 : {})
             }
+          : {},
+
+      correctionModeConfigs:
+        parsed.correctionModeConfigs && typeof parsed.correctionModeConfigs === "object"
+          ? validCorrections.reduce<NonNullable<BuddySettings["correctionModeConfigs"]>>((acc, mode) => {
+              const raw = parsed.correctionModeConfigs[mode];
+              if (!raw || typeof raw !== "object") return acc;
+              const entry: NonNullable<NonNullable<BuddySettings["correctionModeConfigs"]>[CorrectionMode]> = {};
+              if (raw.minMistakesToShow === 1 || raw.minMistakesToShow === 2 || raw.minMistakesToShow === 3) {
+                entry.minMistakesToShow = raw.minMistakesToShow;
+              }
+              if (typeof raw.showOnWeakOrUnclear === "boolean") entry.showOnWeakOrUnclear = raw.showOnWeakOrUnclear;
+              if (typeof raw.includeStyleSuggestions === "boolean") entry.includeStyleSuggestions = raw.includeStyleSuggestions;
+              if (typeof raw.showNaturalRewrite === "boolean") entry.showNaturalRewrite = raw.showNaturalRewrite;
+              if (typeof raw.showTipsPl === "boolean") entry.showTipsPl = raw.showTipsPl;
+              if (Object.keys(entry).length > 0) acc[mode] = entry;
+              return acc;
+            }, {})
           : {}
     };
   } catch {

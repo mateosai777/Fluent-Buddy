@@ -44,6 +44,10 @@ import {
   stopSpeaking
 } from '../services/aiService';
 import {
+  benchmarkVoiceModels,
+  type ModelBenchmarkReport
+} from '../services/buddyApi';
+import {
   SYSTEM_VOICE_PRESETS,
   POLISH_VOICE_PRESETS,
   classifySystemVoice,
@@ -464,6 +468,52 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       setRefreshingGroqModels(false);
     }
   };
+
+  const [benchmarkReport, setBenchmarkReport] = useState<ModelBenchmarkReport | null>(null);
+  const [benchmarkingModels, setBenchmarkingModels] = useState(false);
+  const lastBenchmarkAutoRunRef = useRef<string>('');
+
+  const handleRunModelBenchmark = useCallback(
+    async (force = false) => {
+      if (benchmarkingModels) return;
+      setBenchmarkingModels(true);
+      try {
+        const report = await benchmarkVoiceModels({
+          apiKey: apiKeyInput.trim() || preferences.apiKey,
+          groqApiKey: groqKeyInput.trim() || preferences.groqApiKey,
+          primaryModel: preferences.primaryModel,
+          fallbackModel: preferences.fallbackModel,
+          groqModel: preferences.groqModel,
+          force
+        });
+        if (report) {
+          setBenchmarkReport(report);
+        }
+      } finally {
+        setBenchmarkingModels(false);
+      }
+    },
+    [
+      benchmarkingModels,
+      apiKeyInput,
+      groqKeyInput,
+      preferences.apiKey,
+      preferences.groqApiKey,
+      preferences.primaryModel,
+      preferences.fallbackModel,
+      preferences.groqModel
+    ]
+  );
+
+  // Automatically check available models & latencies when Auto Hybrid is active
+  useEffect(() => {
+    if ((preferences.aiProvider || 'auto') !== 'auto') return;
+    if (settingsTab !== 'advanced') return;
+    const keySig = `${(preferences.apiKey || '').slice(-6)}|${(preferences.groqApiKey || '').slice(-6)}|auto`;
+    if (lastBenchmarkAutoRunRef.current === keySig) return;
+    lastBenchmarkAutoRunRef.current = keySig;
+    void handleRunModelBenchmark(false);
+  }, [preferences.aiProvider, preferences.apiKey, preferences.groqApiKey, settingsTab, handleRunModelBenchmark]);
 
   const handleSaveKey = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -1142,6 +1192,103 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </button>
               );
             })}
+          </div>
+
+          {/* Automatic Model Latency Benchmark Panel (Auto Hybrid) */}
+          <div className="mt-3 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="space-y-0.5">
+                <div className="text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-1.5">
+                  <Zap className="w-3.5 h-3.5 text-emerald-500" />
+                  <span>
+                    {(preferences.aiProvider || 'auto') === 'auto'
+                      ? 'Auto Hybrid — automatyczny wybór najszybszego modelu'
+                      : 'Pomiar czasu odpowiedzi dostępnych modeli'}
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  {(preferences.aiProvider || 'auto') === 'auto'
+                    ? 'Aplikacja automatycznie testuje skonfigurowane modele Gemini i Groq oraz kieruje rozmowy głosowe do najszybszego działającego modelu (odświeżanie co 10 min).'
+                    : 'Możesz ręcznie sprawdzić opóźnienia modeli. Automatyczne przełączanie na najszybszy model działa w trybie Auto Hybrid.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleRunModelBenchmark(true)}
+                disabled={benchmarkingModels}
+                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 self-start sm:self-center shrink-0 cursor-pointer transition-colors"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${benchmarkingModels ? 'animate-spin' : ''}`} />
+                <span>{benchmarkingModels ? 'Sprawdzam...' : 'Sprawdź szybkość modeli'}</span>
+              </button>
+            </div>
+
+            {benchmarkReport && benchmarkReport.results.length > 0 && (
+              <div className="space-y-1.5 pt-1">
+                {benchmarkReport.fastestOverall && (
+                  <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/70 rounded-xl px-3 py-1.5 flex items-center justify-between gap-2">
+                    <span>
+                      Wybrany najszybszy model:{' '}
+                      <strong className="font-mono">
+                        {benchmarkReport.fastestOverall.provider === 'groq' ? 'Groq' : 'Gemini'} ·{' '}
+                        {benchmarkReport.fastestOverall.model}
+                      </strong>
+                    </span>
+                    <span className="font-mono font-bold tabular-nums shrink-0">
+                      {benchmarkReport.fastestOverall.latencyMs} ms
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {benchmarkReport.results.map(item => {
+                    const isFastest =
+                      benchmarkReport.fastestOverall?.provider === item.provider &&
+                      benchmarkReport.fastestOverall?.model === item.model &&
+                      item.status === 'ok';
+                    return (
+                      <div
+                        key={`${item.provider}:${item.model}`}
+                        className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-[11px] ${
+                          isFastest
+                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-700'
+                            : item.status === 'ok'
+                            ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700'
+                            : 'bg-rose-50/50 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900/60 opacity-80'
+                        }`}
+                      >
+                        <div className="min-w-0 truncate flex items-center gap-1.5">
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+                            {item.provider}
+                          </span>
+                          <span className="font-mono truncate text-slate-800 dark:text-slate-200">
+                            {item.model}
+                          </span>
+                        </div>
+                        <span
+                          className={`font-mono font-bold tabular-nums shrink-0 ${
+                            isFastest
+                              ? 'text-emerald-700 dark:text-emerald-300'
+                              : item.status === 'ok'
+                              ? 'text-slate-700 dark:text-slate-300'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                          title={item.error || undefined}
+                        >
+                          {item.status === 'ok' && item.latencyMs !== null
+                            ? `${item.latencyMs} ms${isFastest ? ' ★' : ''}`
+                            : item.status === 'rate_limited'
+                            ? '429'
+                            : item.status === 'timeout'
+                            ? 'Timeout'
+                            : 'Błąd'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

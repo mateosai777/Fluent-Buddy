@@ -2,12 +2,13 @@
 
 > **Nazwa aplikacji:** Fluent Buddy – AI English Speaking Coach  
 > **Identyfikator Apletu (Applet ID):** `a29ff582-22cd-4735-bce4-1c4fa047887d`  
-> **Wersja specyfikacji:** `v3.28.0` (Build `4090`, `APP_BUILD_LABEL = '201226-1230'`)  
-> **Ostatnia aktualizacja:** `2026-12-20`  
+> **Wersja specyfikacji:** `v3.29.0` (Build `4100`, `APP_BUILD_LABEL = '211226-1135'`)  
+> **Ostatnia aktualizacja:** `2026-12-21`  
+> **Zasada nadrzędna wydań:** Każda zmiana w aplikacji **musi zwiększać numer wersji** (`/src/version.ts` + `RELEASE_HISTORY` + manifesty) oraz **wysyłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`)**.  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))  
 > **Powiązane dokumenty identyfikacyjne:**  
 > - [`/CLAUDE.md`](./CLAUDE.md) — Instrukcje systemowe, inwarianty architektoniczne i protokół odtworzenia aplikacji 1:1 dla AI  
-> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–28) + Instrukcja Odtworzenia Krok po Kroku  
+> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–29) + Instrukcja Odtworzenia Krok po Kroku  
 > - [`/README.md`](./README.md) — Przewodnik konfiguracji użytkownika, 6 Filarów Szybkiej Nauki, Trybu Samochodowego i personalizacji promptów  
 > - [`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md) — Instrukcja instalacji `FluentBuddy-Android.apk` na Samsung Galaxy S22 oraz aktywacji w Android Auto (Audi A4 B9.5 2023 MIB3)  
 > - [`/install.md`](./install.md) — Instrukcja instalacji PWA (Desktop, Android APK, iOS)
@@ -36,7 +37,7 @@
 | **Frontend Stack** | React `19.0.0`, TypeScript `5.8`, Vite `6.2`, Tailwind CSS `4.1` (`@tailwindcss/vite`), `lucide-react` (ikony), `vite-plugin-pwa` (Progressive Web App). |
 | **Backend & Dual-AI Stack** | Node.js + Express + `tsx` + Hybryda **Groq LPU Cloud (`api.groq.com/openai/v1`)** ↔ **Google Gemini (`@google/genai ^1.29.0`)** z automatycznym dwukierunkowym failoverem (`aiProvider: 'auto' | 'groq' | 'gemini'`). |
 | **Modele Groq LPU („Voice Turbo”)** | • **STT Audio (EN+PL):** `whisper-large-v3-turbo` (~150 ms, multipart WAV, z filtrem `no_speech_prob` i halucynacji napisów)<br>• **Konwersacja SSE / Analiza:** `llama-3.3-70b-versatile` (domyślny, ~600+ tok/s), `llama-3.1-8b-instant` (ultraszybki czat i detektor słów PL→EN ~120 ms), `deepseek-r1-distill-llama-70b`, `qwen-qwq-32b`, `gemma2-9b-it`. |
-| **Domyślne modele Gemini** | Podstawowy (`DEFAULT_PRIMARY_MODEL`): **`gemini-3.1-flash-lite`**<br>Zapasowy (`DEFAULT_FALLBACK_MODEL`): **`gemini-3.8-flash`**<br>Pełna pula zdrowych modeli: `['gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-4-hydrogen']`. |
+| **Domyślne modele Gemini** | Podstawowy (`DEFAULT_PRIMARY_MODEL`): **`gemini-3.5-flash-lite`**<br>Zapasowy (`DEFAULT_FALLBACK_MODEL`): **`gemini-3.1-flash-lite`**<br>Pełna pula zdrowych modeli (automatycznie rankowana wg opóźnień przez `model-benchmark.ts` w trybie `Auto Hybrid`): `['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash', 'gemini-3.1-pro-preview', 'gemini-4-hydrogen']`. |
 | **Wycofane modele (zablokowane)** | `gemini-2.5-flash`, `gemini-2.5-flash-lite`, `gemini-2.5-pro`, `gemini-2.0-*`, `gemini-1.5-*`, `gemini-3.5-transcribe` — automatycznie mapowane przez `normalizeGeminiModel()` w `server/buddy/model-quota.ts`. |
 | **Języki interfejsu (i18n)** | Polski (`pl` – domyślny) oraz Angielski (`en`), przełączane w locie bez przeładowania strony (`LanguageContext.tsx`). |
 | **Uprawnienia przeglądarki** | `microphone` (`metadata.json` -> `requestFramePermissions: ["microphone"]`). |
@@ -276,6 +277,11 @@ Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRa
 - **Plik wykonawczy:** `server.ts` -> `generateWithFallback()`
 - **Wejście:** `{ "phrase": "...", "translation": "...", "cefrLevel": "B1", "example": "...", ... }`.
 - **Wyjście:** Wzbogacone `memoryHook`, `polishTrap`, `breathChunks` i 3 warianty podstawieniowe buforowane w `localStorage` (m.in. `fluent_buddy_car_memory_hooks_v1` dla Trybu Samochodowego).
+
+### 3.16. `POST /api/buddy/benchmark-models` (Automatyczny benchmark opóźnień modeli dla Auto Hybrid)
+- **Plik wykonawczy:** `server.ts` + `server/buddy/model-benchmark.ts` -> `benchmarkAvailableModels()`
+- **Działanie:** Równolegle sonduje skonfigurowane modele Groq LPU i Google Gemini (limit `4500 ms`), zapisuje wynik w pamięci (TTL `10 min`) i udostępnia ranking dla automatycznego routingu `aiProvider: 'auto'` w `buddy.service.ts` (wybór najszybszego zdrowego modelu).
+- **Wyjście:** `{ "testedAt": ..., "ttlMs": 600000, "results": [...], "fastestOverall": { "provider": "gemini"|"groq", "model": "...", "latencyMs": 410 }, "fastestGeminiModel": "...", "fastestGroqModel": "..." }`.
 
 ---
 

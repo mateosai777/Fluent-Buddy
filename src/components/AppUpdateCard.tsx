@@ -26,6 +26,19 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.29.0',
+    date: '21.12.2026',
+    build: '4100 (211226-1135)',
+    title: 'Konfigurowalne reguły korekty (Łagodne / Zrównoważone / Dokładne), automatyczny benchmark szybkości modeli (Auto Hybrid) oraz naprawy AI Buddy i FastTalk',
+    changes: [
+      'Dodano indywidualne ustawienia dla każdego trybu korekty (Łagodne, Zrównoważone, Dokładne) zarówno w Ustawieniach, jak i bezpośrednio w szufladzie „Konfiguruj” w oknie AI Buddy: próg wyświetlania karty (od 1 / 2 / 3 błędów), pokazywanie przy słabym/niejasnym zdaniu, uwzględnianie stylu i naturalności, pełna poprawna wersja zdania, krótka wskazówka PL oraz własne wytyczne dla AI.',
+      'Dodano automatyczne sprawdzanie dostępnych modeli i pomiar czasu odpowiedzi (POST /api/buddy/benchmark-models) w trybie Auto Hybrid: aplikacja automatycznie testuje modele Groq LPU oraz Gemini i kieruje rozmowy głosowe do najszybszego działającego modelu (z odświeżaniem co 10 min i podglądem wyników w ms w Ustawieniach).',
+      'Przeprowadzono pełną walidację trybów Łagodne, Zrównoważone i Dokładne na żywo oraz poprawiono priorytet modeli (gemini-3.5-flash-lite jako najszybszy domyślny model Gemini) i asynchroniczne dopinanie kart korekty (w tym kalek wieku „I have a 20 years old” → „I am 20 years old”).',
+      'FastTalk przechodzi od razu na kolejny zwrot po poprawnej odpowiedzi, a okno AI Buddy przylega bezpośrednio nad dolnym paskiem menu niezależnie od rozmiaru menu.',
+      'Zaktualizowano wszystkie pliki instrukcji o obowiązkową zasadę: każda zmiana w aplikacji zwiększa numer wersji i wysyła najnowszą wersję ze zmianami na GitHub (mateosai777/Fluent-Buddy).'
+    ]
+  },
+  {
     version: '3.28.0',
     date: '20.12.2026',
     build: '4090 (201226-1230)',

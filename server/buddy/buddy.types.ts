@@ -37,6 +37,45 @@ export interface RealtimeCorrectionResult {
   skipped?: boolean;
 }
 
+export interface CorrectionModeConfig {
+  minMistakesToShow: 1 | 2 | 3;
+  showOnWeakOrUnclear: boolean;
+  includeStyleSuggestions: boolean;
+  showNaturalRewrite: boolean;
+  showTipsPl: boolean;
+}
+
+export const DEFAULT_CORRECTION_MODE_CONFIGS: Record<CorrectionMode, CorrectionModeConfig> = {
+  off: {
+    minMistakesToShow: 3,
+    showOnWeakOrUnclear: false,
+    includeStyleSuggestions: false,
+    showNaturalRewrite: false,
+    showTipsPl: false
+  },
+  soft: {
+    minMistakesToShow: 2,
+    showOnWeakOrUnclear: true,
+    includeStyleSuggestions: false,
+    showNaturalRewrite: true,
+    showTipsPl: true
+  },
+  balanced: {
+    minMistakesToShow: 1,
+    showOnWeakOrUnclear: true,
+    includeStyleSuggestions: false,
+    showNaturalRewrite: true,
+    showTipsPl: true
+  },
+  strict: {
+    minMistakesToShow: 1,
+    showOnWeakOrUnclear: true,
+    includeStyleSuggestions: true,
+    showNaturalRewrite: true,
+    showTipsPl: true
+  }
+};
+
 export interface BuddySettings {
   cefrLevel: CEFRLevel;
   correctionMode: CorrectionMode;
@@ -47,6 +86,7 @@ export interface BuddySettings {
   speechRate?: number;
   speakRealtimeCorrections?: boolean;
   customCorrectionGuidelines?: Partial<Record<CorrectionMode, string>>;
+  correctionModeConfigs?: Partial<Record<CorrectionMode, Partial<CorrectionModeConfig>>>;
 }
 
 export interface BuddyMessage {

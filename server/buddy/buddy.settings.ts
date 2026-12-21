@@ -49,6 +49,31 @@ export function validateBuddySettings(
     }
   }
 
+  const rawModeConfigs =
+    data.correctionModeConfigs && typeof data.correctionModeConfigs === "object"
+      ? (data.correctionModeConfigs as Record<string, unknown>)
+      : null;
+
+  const correctionModeConfigs: NonNullable<BuddySettings["correctionModeConfigs"]> = {};
+  if (rawModeConfigs) {
+    for (const mode of corrections) {
+      const raw = rawModeConfigs[mode];
+      if (!raw || typeof raw !== "object") continue;
+      const cfg = raw as Record<string, unknown>;
+      const entry: NonNullable<NonNullable<BuddySettings["correctionModeConfigs"]>[typeof mode]> = {};
+      if (cfg.minMistakesToShow === 1 || cfg.minMistakesToShow === 2 || cfg.minMistakesToShow === 3) {
+        entry.minMistakesToShow = cfg.minMistakesToShow;
+      }
+      if (typeof cfg.showOnWeakOrUnclear === "boolean") entry.showOnWeakOrUnclear = cfg.showOnWeakOrUnclear;
+      if (typeof cfg.includeStyleSuggestions === "boolean") entry.includeStyleSuggestions = cfg.includeStyleSuggestions;
+      if (typeof cfg.showNaturalRewrite === "boolean") entry.showNaturalRewrite = cfg.showNaturalRewrite;
+      if (typeof cfg.showTipsPl === "boolean") entry.showTipsPl = cfg.showTipsPl;
+      if (Object.keys(entry).length > 0) {
+        correctionModeConfigs[mode] = entry;
+      }
+    }
+  }
+
   return {
     cefrLevel: data.cefrLevel as BuddySettings["cefrLevel"],
     correctionMode: data.correctionMode as BuddySettings["correctionMode"],
@@ -61,6 +86,7 @@ export function validateBuddySettings(
         ? data.speechRate
         : 0.95,
     speakRealtimeCorrections: Boolean(data.speakRealtimeCorrections),
-    customCorrectionGuidelines
+    customCorrectionGuidelines,
+    correctionModeConfigs
   };
 }

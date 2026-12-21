@@ -377,6 +377,63 @@ export async function fetchRealtimeCorrection(params: {
   }
 }
 
+export interface ModelBenchmarkEntry {
+  provider: "groq" | "gemini";
+  model: string;
+  status: "ok" | "rate_limited" | "timeout" | "error";
+  latencyMs: number | null;
+  error?: string;
+}
+
+export interface ModelBenchmarkReport {
+  testedAt: number;
+  ttlMs: number;
+  results: ModelBenchmarkEntry[];
+  fastestOverall: {
+    provider: "groq" | "gemini";
+    model: string;
+    latencyMs: number;
+  } | null;
+  fastestGeminiModel: string | null;
+  fastestGroqModel: string | null;
+}
+
+export async function benchmarkVoiceModels(params: {
+  apiKey?: string;
+  groqApiKey?: string;
+  primaryModel?: string;
+  fallbackModel?: string;
+  groqModel?: string;
+  force?: boolean;
+}): Promise<ModelBenchmarkReport | null> {
+  try {
+    const providerCfg = getStoredProviderConfig(params);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 14000);
+    try {
+      const response = await fetchBackendWithApkFallback("/api/buddy/benchmark-models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          apiKey: providerCfg.apiKey,
+          groqApiKey: providerCfg.groqApiKey,
+          primaryModel: params.primaryModel,
+          fallbackModel: params.fallbackModel,
+          groqModel: params.groqModel,
+          force: Boolean(params.force)
+        }),
+        signal: controller.signal
+      });
+      if (!response.ok) return null;
+      return (await response.json()) as ModelBenchmarkReport;
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchBuddyHints(params: {
   history: BuddyMessage[];
   cefrLevel: string;

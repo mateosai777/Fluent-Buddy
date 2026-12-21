@@ -27,6 +27,11 @@ import {
   generateGroqChatCompletion,
   streamGroqChatCompletion
 } from "./groq.service";
+import {
+  getFastestAutoRouting,
+  getRankedGeminiModels,
+  scheduleBackgroundBenchmarkIfStale
+} from "./model-benchmark";
 
 import type {
   BuddyChatRequest,
@@ -156,7 +161,8 @@ function buildModelChain(apiKey: string, primaryModel?: string, fallbackModel?: 
     "gemini-4-hydrogen"
   ].filter((m): m is string => typeof m === "string" && m.trim().length > 0);
 
-  return selectAvailableModels(apiKey, ordered);
+  const ranked = getRankedGeminiModels(apiKey, ordered);
+  return selectAvailableModels(apiKey, ranked);
 }
 
 function isFatalAuthError(err: any): boolean {
@@ -217,11 +223,40 @@ function prepareBuddyContext(request: BuddyChatRequest) {
     ? buildModelChain(effectiveApiKey, request.primaryModel, request.fallbackModel)
     : [];
 
+  let preferredProvider: "groq" | "gemini" = "gemini";
+  let effectiveGroqModel = request.groqModel;
+
+  if (aiProvider === "groq" && effectiveGroqKey) {
+    preferredProvider = "groq";
+  } else if (aiProvider === "gemini" && effectiveApiKey) {
+    preferredProvider = "gemini";
+  } else {
+    // Auto Hybrid: automatically check model latencies and route to the fastest healthy model
+    scheduleBackgroundBenchmarkIfStale({
+      geminiApiKey: effectiveApiKey,
+      groqApiKey: effectiveGroqKey,
+      primaryModel: request.primaryModel,
+      fallbackModel: request.fallbackModel,
+      groqModel: request.groqModel
+    });
+    const autoRoute = getFastestAutoRouting(effectiveApiKey, effectiveGroqKey);
+    if (autoRoute.preferredProvider === "groq" && effectiveGroqKey) {
+      preferredProvider = "groq";
+      effectiveGroqModel = autoRoute.fastestGroqModel || request.groqModel;
+    } else if (autoRoute.preferredProvider === "gemini" && effectiveApiKey) {
+      preferredProvider = "gemini";
+    } else {
+      preferredProvider = effectiveGroqKey ? "groq" : "gemini";
+    }
+  }
+
   return {
     ai,
     effectiveApiKey,
     effectiveGroqKey,
+    effectiveGroqModel,
     aiProvider,
+    preferGroqFirst: preferredProvider === "groq" && Boolean(effectiveGroqKey),
     systemInstruction,
     contents,
     groqMessages,
@@ -236,7 +271,9 @@ export async function generateBuddyReply(
     ai,
     effectiveApiKey,
     effectiveGroqKey,
+    effectiveGroqModel,
     aiProvider,
+    preferGroqFirst,
     systemInstruction,
     contents,
     groqMessages,
@@ -260,7 +297,7 @@ export async function generateBuddyReply(
           apiKey: effectiveApiKey,
           aiProvider,
           groqApiKey: effectiveGroqKey,
-          groqModel: request.groqModel
+          groqModel: effectiveGroqModel
         }).catch(() => undefined)
       : Promise.resolve(undefined);
 
@@ -268,15 +305,12 @@ export async function generateBuddyReply(
   let finalReply = "";
   let usedModel = "";
 
-  const preferGroqFirst =
-    (aiProvider === "groq" || aiProvider === "auto") && Boolean(effectiveGroqKey);
-
   // 1. Try Groq LPU first when preferred
   if (preferGroqFirst) {
     try {
       const groqRes = await generateGroqChatCompletion({
         apiKey: effectiveGroqKey,
-        primaryModel: request.groqModel,
+        primaryModel: effectiveGroqModel,
         systemPrompt: systemInstruction,
         messages: groqMessages,
         temperature: 0.75,
@@ -401,7 +435,9 @@ export async function streamBuddyReply(
     ai,
     effectiveApiKey,
     effectiveGroqKey,
+    effectiveGroqModel,
     aiProvider,
+    preferGroqFirst,
     systemInstruction,
     contents,
     groqMessages,
@@ -425,7 +461,7 @@ export async function streamBuddyReply(
           apiKey: effectiveApiKey,
           aiProvider,
           groqApiKey: effectiveGroqKey,
-          groqModel: request.groqModel
+          groqModel: effectiveGroqModel
         }).catch(() => undefined)
       : Promise.resolve(undefined);
 
@@ -458,15 +494,13 @@ export async function streamBuddyReply(
   };
 
   let lastError: any = null;
-  const preferGroqFirst =
-    (aiProvider === "groq" || aiProvider === "auto") && Boolean(effectiveGroqKey);
 
-  // 1. Try Groq LPU stream first when preferred (auto or groq)
+  // 1. Try Groq LPU stream first when preferred (auto fastest or explicit groq)
   if (preferGroqFirst) {
     try {
       const groqStreamRes = await streamGroqChatCompletion({
         apiKey: effectiveGroqKey,
-        primaryModel: request.groqModel,
+        primaryModel: effectiveGroqModel,
         systemPrompt: systemInstruction,
         messages: groqMessages,
         temperature: 0.75,
