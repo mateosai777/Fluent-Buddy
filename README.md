@@ -10,8 +10,8 @@ Na ekranie rozmowy czat startuje **bez sztucznego powitania** — o aktywnym sty
 
 | Plik | Przeznaczenie |
 | :--- | :--- |
-| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.29.0`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, obowiązkowe wersjonowanie i wysyłka na GitHub przy każdej zmianie, drzewo plików. |
-| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.29.0`)** — drzewo wszystkich plików, katalog 16 endpointów API, opis wszystkich funkcji (w tym 6 Filarów, Trybu Samochodowego i benchmarku Auto Hybrid), schemat `localStorage` i wzory algorytmów. |
+| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.29.1`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, obowiązkowe wersjonowanie i wysyłka na GitHub przy każdej zmianie, drzewo plików. |
+| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.29.1`)** — drzewo wszystkich plików, katalog 16 endpointów API, opis wszystkich funkcji (w tym 6 Filarów, Trybu Samochodowego i benchmarku Auto Hybrid), schemat `localStorage` i wzory algorytmów. |
 | **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–29)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
 | **[`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md)** | **Instrukcja Android APK & Android Auto** — instalacja `FluentBuddy-Android.apk` oraz konfiguracja w Audi A4 B9.5 (2023 MIB3). |
 | **[`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)** | **Instrukcja Przywracania Kopii Zapasowej (`.tar.gz`)** — powrót 1 komendą do wersji sprzed wdrożenia Etapu 19 (`/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`). |

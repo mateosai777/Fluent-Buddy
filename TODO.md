@@ -1,6 +1,6 @@
 # TODO.md – Pełny Kontekst, Historia Zmian, Architektura i Instrukcja Odtworzenia Fluent Buddy
 
-> **Ostatnia aktualizacja:** `2026-12-21` (**`v3.29.0`**, Build **`4100`**, `APP_BUILD_LABEL = '211226-1135'`)  
+> **Ostatnia aktualizacja:** `2026-12-21` (**`v3.29.1`**, Build **`4101`**, `APP_BUILD_LABEL = '211226-1152'`)  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` (tworzone automatycznie przy każdym `bash android-apk/build-apk.sh`) oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)).
 
 Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach** (Etapy 1–29), listę wdrożonych zmian architektonicznych, kompletną mapę plików oraz instrukcję 1:1 odtworzenia całego systemu od zera.
@@ -458,15 +458,18 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
 - [x] **4. Obowiązkowa reguła wersjonowania i publikacji na GitHub**:
   - Do instrukcji projektu (`CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `TODO.md`) dopisano wymóg: **każda zmiana w aplikacji musi podnosić wersję (`src/version.ts` + `RELEASE_HISTORY` + manifesty) oraz wysyłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`)**.
 - [x] **5. `[2026-12-21 11:35]` Wydanie `v3.29.0` (Build `4100`) i aktualizacja dokumentacji (`src/version.ts`, `AppUpdateCard.tsx`, `CLAUDE.md`, `TODO.md`, `PROJECT_IDENTITY.md`, `README.md`, `INSTALACJA_ANDROID_S22.md`)**.
+- [x] **6. `[2026-12-21 11:52]` Wydanie `v3.29.1` (Build `4101`) — naturalny lektor PL → EN dla przykładów w cudzysłowie i po dwukropku (`src/services/aiService.ts`)**:
+  - Dodano `splitBilingualChunks()` dzielące mieszane wypowiedzi z angielskimi przykładami w cudzysłowie (`"..."`, `„...”`, `“...”`, `«...»`, `'...'`) oraz po dwukropku (np. `Przykład: "I feel good, but I am very tired."` → `Przykład:` przez `pl-PL`, `I feel good, but I am very tired.` przez `en-US`/`en-GB`).
+  - Zintegrowano podział zarówno w `speakText()`, jak i w `createStreamingSpeaker()` (z buforowaniem niedomkniętych cudzysłowów), zachowując angielskie apostrofy (`I'm`, `don't`) i rozszerzając `COMMON_POLISH_TOKENS` o bezpieczne polskie słowa zwrotne (`brzmi`, `naturalnie`, `spróbuj`, `powtórz`, `pamiętaj`, `uwaga`, `dlatego`, `dokładnie`, `oczywiście`, `proszę`).
 
 ---
 
-## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.29.0`, Build `4100`)
+## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.29.1`, Build `4101`)
 
 ```text
 /
-├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.29.0)
-├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.29.0)
+├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.29.1)
+├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.29.1)
 ├── README.md                              # Przewodnik użytkownika, konfiguracja Groq LPU / Gemini, 6 Filarów i Trybu Kierowcy
 ├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–29, stan na: 2026-12-21)
 ├── INSTALACJA_ANDROID_S22.md              # Skrócona instrukcja pobrania FluentBuddy-Android.apk i aktywacji w Android Auto
@@ -500,7 +503,7 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
 │       ├── buddy.service.ts               # Hybrydowy silnik rozmowy (Groq LPU <-> Gemini SSE streaming + Auto Hybrid routing)
 │       └── buddy.analyst.ts               # Asynchroniczny analityk rozmowy po sesji
 └── src/
-    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.29.0', APP_BUILD_NUMBER = 4100)
+    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.29.1', APP_BUILD_NUMBER = 4101)
     ├── App.tsx                            # Główny stan aplikacji, synchronizacja ustawień/SRS/pasywnej ekspozycji Radio/raportów tras/kolejki powtórek, nawigacja, Backup JSON v3
     ├── types.ts                           # Typy ogólne aplikacji (PhraseLevel 'A0' | EnglishLevel, UserPreferences, AppearanceConfig, CarDrivePhraseReportItem, PhraseItem z passiveExposureCount)
     ├── utils/

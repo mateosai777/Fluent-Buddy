@@ -345,11 +345,19 @@ const POLISH_DIACRITIC_REGEX = /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/;
 const COMMON_POLISH_TOKENS = new Set([
   'nie', 'jest', 'czy', 'jak', 'sie', 'się', 'znaczy', 'kiedy', 'dlaczego',
   'czas', 'uzywamy', 'używamy', 'zdaniu', 'czyli', 'poniewaz', 'ponieważ',
-  'chodzi', 'przyklad', 'przykład', 'oznacza', 'polsku', 'angielsku', 'mowimy',
+  'chodzi', 'przyklad', 'przykład', 'np', 'oznacza', 'polsku', 'angielsku', 'mowimy',
   'mówimy', 'czasu', 'czasownik', 'forma', 'krotko', 'krótko', 'wytlumacze',
   'wytłumaczę', 'zrozumiec', 'zrozumieć', 'chodziło', 'chodzilo', 'tutaj',
   'wtedy', 'zawsze', 'przeszlosci', 'przeszłości', 'teraz', 'jesli', 'jeśli',
-  'albo', 'bardzo', 'dobrze', 'tylko', 'przez', 'przed', 'ktory', 'który'
+  'albo', 'bardzo', 'dobrze', 'tylko', 'przez', 'przed', 'ktory', 'który',
+  'powiedz', 'powiedziec', 'powiedzieć', 'lepiej', 'zamiast', 'poprawnie',
+  'blad', 'błąd', 'zdanie', 'wersja', 'wskazowka', 'wskazówka', 'prostu',
+  'mozna', 'można', 'jestes', 'jesteś', 'tez', 'też', 'taki', 'taka',
+  'brzmi', 'naturalnie', 'naturalniej', 'swietnie', 'świetnie',
+  'sprobuj', 'spróbuj', 'powtorz', 'powtórz', 'pamietaj', 'pamiętaj',
+  'uwaga', 'uwage', 'uwagę', 'dlatego', 'dokladnie', 'dokładnie',
+  'oczywiscie', 'oczywiście', 'wyjasnienie', 'wyjaśnienie', 'tlumaczenie',
+  'tłumaczenie', 'prosze', 'proszę', 'zwroc', 'zwróć'
 ]);
 
 /**
@@ -403,12 +411,14 @@ function buildUtterance(
   voiceURI: string = '',
   pitch?: number,
   forcePolish: boolean = false,
-  explicitPolishVoiceURI?: string
+  explicitPolishVoiceURI?: string,
+  languageHint?: 'pl' | 'en'
 ): SpeechSynthesisUtterance {
   const utterance = new SpeechSynthesisUtterance(text);
   const safeVoiceURI = voiceURI.startsWith('gemini:') ? '' : voiceURI;
   const voices = window.speechSynthesis.getVoices();
-  const isPolish = forcePolish || isPolishSegment(text);
+  const isPolish =
+    forcePolish || (languageHint ? languageHint === 'pl' : isPolishSegment(text));
 
   if (isPolish) {
     const targetPlURI = explicitPolishVoiceURI !== undefined ? explicitPolishVoiceURI : getStoredPolishVoiceURI();
@@ -481,27 +491,142 @@ function splitLongChunk(text: string): string[] {
   return parts;
 }
 
-/**
- * Splits a multi-sentence message into language-homogeneous chunks (PL vs EN)
- * so bilingual responses switch cleanly between Polish and English voices.
- */
-function splitBilingualSentences(text: string): string[] {
-  const rawSentences = text
+export interface BilingualChunk {
+  text: string;
+  isPolish: boolean;
+}
+
+const INLINE_QUOTED_REGEX =
+  /"([^"\n]{2,})"|„([^”"\n]{2,})[”"]|“([^”\n]{2,})”|«([^»\n]{2,})»|(?:^|(?<=[\s:(\[—–-]))'([^'\n]{2,})'(?=$|[\s.,!?;:)\]])/g;
+
+function cleanTextForSpeech(raw: string): string {
+  return raw
+    .replace(/[*`#]+/g, '')
+    .replace(/(^|\s)_+|_+(\s|$)/g, '$1$2')
     .replace(/\s+/g, ' ')
-    .trim()
+    .trim();
+}
+
+function splitUnquotedByColonAndSentences(raw: string): BilingualChunk[] {
+  const trimmed = raw.trim();
+  if (!trimmed) return [];
+
+  // Split around ": " when language switches across the colon (e.g. "Przykład: I feel good.")
+  const colonParts = trimmed.split(/:\s+/);
+  if (colonParts.length >= 2) {
+    const built: BilingualChunk[] = [];
+    for (let i = 0; i < colonParts.length; i++) {
+      const partText = i < colonParts.length - 1 ? `${colonParts[i].trim()}:` : colonParts[i].trim();
+      if (!partText) continue;
+      built.push({ text: partText, isPolish: isPolishSegment(partText) });
+    }
+    const hasLangFlip = built.some((c) => c.isPolish) && built.some((c) => !c.isPolish);
+    if (hasLangFlip) {
+      const expanded: BilingualChunk[] = [];
+      for (const item of built) {
+        const sub = item.text
+          .split(/(?<=[.!?])\s+/)
+          .map((s) => s.trim())
+          .filter(Boolean);
+        if (sub.length > 1) {
+          for (const s of sub) expanded.push({ text: s, isPolish: isPolishSegment(s) });
+        } else {
+          expanded.push(item);
+        }
+      }
+      return expanded;
+    }
+  }
+
+  const sentences = trimmed
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
-  if (rawSentences.length <= 1) return splitLongChunk(text);
-  const hasMixedLangs =
-    rawSentences.some((s) => isPolishSegment(s)) &&
-    rawSentences.some((s) => !isPolishSegment(s));
-  if (!hasMixedLangs) return splitLongChunk(text);
-  const result: string[] = [];
-  for (const s of rawSentences) {
-    result.push(...splitLongChunk(s));
+  if (sentences.length <= 1) {
+    return [{ text: trimmed, isPolish: isPolishSegment(trimmed) }];
   }
-  return result;
+  return sentences.map((s) => ({ text: s, isPolish: isPolishSegment(s) }));
+}
+
+/**
+ * Splits text into language-homogeneous chunks (PL vs EN), handling:
+ * - inline quoted examples inside Polish explanations (e.g. Przykład: "I feel good, but I am very tired.")
+ * - colon-separated unquoted examples (e.g. Przykład: I feel good, but I am very tired.)
+ * - multi-sentence bilingual replies
+ * Adjacent segments with the same detected language are merged back together.
+ */
+export function splitBilingualChunks(rawText: string): BilingualChunk[] {
+  const cleaned = cleanTextForSpeech(rawText);
+  if (!cleaned) return [];
+
+  const rawChunks: BilingualChunk[] = [];
+  let lastIndex = 0;
+  INLINE_QUOTED_REGEX.lastIndex = 0;
+  let match: RegExpExecArray | null;
+
+  while ((match = INLINE_QUOTED_REGEX.exec(cleaned)) !== null) {
+    const before = cleaned.slice(lastIndex, match.index);
+    if (before.trim()) {
+      rawChunks.push(...splitUnquotedByColonAndSentences(before));
+    }
+
+    const quotedInner = (match[1] ?? match[2] ?? match[3] ?? match[4] ?? match[5] ?? '').trim();
+    if (quotedInner) {
+      rawChunks.push({
+        text: quotedInner,
+        isPolish: isPolishSegment(quotedInner)
+      });
+    }
+    lastIndex = INLINE_QUOTED_REGEX.lastIndex;
+  }
+
+  const tail = cleaned.slice(lastIndex);
+  if (tail.trim()) {
+    rawChunks.push(...splitUnquotedByColonAndSentences(tail));
+  }
+
+  if (rawChunks.length === 0) {
+    return splitLongChunk(cleaned).map((c) => ({
+      text: c,
+      isPolish: isPolishSegment(c)
+    }));
+  }
+
+  // Drop or fold punctuation-only fragments and merge adjacent same-language chunks
+  const merged: BilingualChunk[] = [];
+  for (const chunk of rawChunks) {
+    let text = chunk.text.trim();
+    if (!text) continue;
+
+    // Strip leading stray punctuation after a closing quote (e.g. '", proszę.' -> 'proszę.')
+    const isPurePunct = /^[\s.,!?;:()\[\]"„”'’«»—–-]+$/.test(text);
+    if (isPurePunct) {
+      if (merged.length > 0 && /[.!?]/.test(text) && !/[.!?]$/.test(merged[merged.length - 1].text)) {
+        merged[merged.length - 1].text += text.replace(/["„”'’«»]+/g, '').trim();
+      }
+      continue;
+    }
+
+    text = text.replace(/^[,;:]+\s*/, '').trim();
+    if (!text) continue;
+
+    const prev = merged[merged.length - 1];
+    if (prev && prev.isPolish === chunk.isPolish) {
+      prev.text = `${prev.text} ${text}`.replace(/\s+/g, ' ').trim();
+    } else {
+      merged.push({ text, isPolish: chunk.isPolish });
+    }
+  }
+
+  // Enforce Chromium safe chunk length per language segment
+  const finalChunks: BilingualChunk[] = [];
+  for (const item of merged) {
+    const parts = splitLongChunk(item.text);
+    for (const part of parts) {
+      finalChunks.push({ text: part, isPolish: item.isPolish });
+    }
+  }
+  return finalChunks;
 }
 
 export function speakText(
@@ -533,8 +658,8 @@ export function speakText(
     return;
   }
 
-  const segments = splitBilingualSentences(cleanText);
-  if (segments.length > 1) {
+  const chunks = splitBilingualChunks(cleanText);
+  if (chunks.length > 1) {
     const streamer = createStreamingSpeaker({
       accent,
       rate,
@@ -543,19 +668,27 @@ export function speakText(
       onStart: callbacks?.onStart,
       onAllEnd: callbacks?.onEnd,
     });
-    for (const seg of segments) {
-      streamer.pushDelta(seg.endsWith('.') || seg.endsWith('!') || seg.endsWith('?') ? `${seg} ` : `${seg}. `);
-    }
+    streamer.enqueueChunks(chunks);
     streamer.finish();
     return;
   }
 
+  const singleChunk = chunks[0] || { text: cleanText, isPolish: isPolishSegment(cleanText) };
   const wasSpeaking =
     !(window as any).AndroidTTS &&
     Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending);
   stopSpeaking();
   const myGen = activeSpeakGeneration;
-  const utterance = buildUtterance(cleanText, accent, rate, voiceURI, pitch);
+  const utterance = buildUtterance(
+    singleChunk.text,
+    accent,
+    rate,
+    voiceURI,
+    pitch,
+    false,
+    undefined,
+    singleChunk.isPolish ? 'pl' : 'en'
+  );
   activeUtterance = utterance;
 
   let finished = false;
@@ -750,6 +883,7 @@ export function speakPolishText(
 
 export interface StreamingSpeaker {
   pushDelta: (delta: string) => void;
+  enqueueChunks: (chunks: BilingualChunk[]) => void;
   finish: () => void;
   cancel: () => void;
 }
@@ -771,7 +905,7 @@ export function createStreamingSpeaker(options: {
   const myGen = activeSpeakGeneration;
 
   let textBuffer = '';
-  const sentenceQueue: string[] = [];
+  const sentenceQueue: BilingualChunk[] = [];
   let isSpeakingQueue = false;
   let streamFinished = false;
   let startedNotified = false;
@@ -812,8 +946,8 @@ export function createStreamingSpeaker(options: {
     if (canceled || myGen !== activeSpeakGeneration) return;
     if (isSpeakingQueue) return;
 
-    const nextSentence = sentenceQueue.shift();
-    if (!nextSentence) {
+    const nextChunk = sentenceQueue.shift();
+    if (!nextChunk) {
       if (streamFinished) {
         notifyAllEndWhenTrulySilent();
       }
@@ -831,11 +965,14 @@ export function createStreamingSpeaker(options: {
     isSpeakingQueue = true;
 
     const utterance = buildUtterance(
-      nextSentence,
+      nextChunk.text,
       options.accent,
       options.rate,
       options.voiceURI,
-      options.pitch
+      options.pitch,
+      false,
+      undefined,
+      nextChunk.isPolish ? 'pl' : 'en'
     );
     activeUtterance = utterance;
 
@@ -851,7 +988,7 @@ export function createStreamingSpeaker(options: {
       speakNext();
     };
 
-    const words = nextSentence.split(/\s+/).filter(Boolean).length;
+    const words = nextChunk.text.split(/\s+/).filter(Boolean).length;
     const armSpeakingWatchdog = () => {
       clearActiveTimers();
       const watchdogMs = Math.max(
@@ -899,25 +1036,43 @@ export function createStreamingSpeaker(options: {
   };
 
   const enqueueClean = (raw: string) => {
-    const cleaned = raw.replace(/[*_`#]+/g, '').replace(/\s+/g, ' ').trim();
-    if (!cleaned) return;
-    const chunks = splitLongChunk(cleaned);
+    const chunks = splitBilingualChunks(raw);
     if (chunks.length === 0) return;
     notifyStartOnce();
     sentenceQueue.push(...chunks);
     speakNext();
   };
 
+  const hasUnclosedQuotes = (buf: string): boolean => {
+    const straightCount = (buf.match(/"/g) || []).length;
+    if (straightCount % 2 === 1) return true;
+    const openPl = (buf.match(/„/g) || []).length;
+    const closePl = (buf.match(/”/g) || []).length;
+    const openCurly = (buf.match(/“/g) || []).length;
+    if (openPl + openCurly > closePl) return true;
+    return false;
+  };
+
   return {
+    enqueueChunks(chunks: BilingualChunk[]) {
+      if (canceled || myGen !== activeSpeakGeneration || !chunks.length) return;
+      notifyStartOnce();
+      sentenceQueue.push(...chunks);
+      speakNext();
+    },
     pushDelta(delta: string) {
       if (canceled || myGen !== activeSpeakGeneration || !delta) return;
       textBuffer += delta;
 
-      // Flush complete sentences (. ! ? followed by whitespace or newline)
+      // Flush complete sentences (. ! ? plus optional closing quotes/brackets followed by whitespace/newline)
       while (true) {
-        const match = textBuffer.match(/^([\s\S]*?[.!?])(?:\s+|\n+)([\s\S]*)$/);
+        const match = textBuffer.match(/^([\s\S]*?[.!?]["”’»)\]]*)(?:\s+|\n+)([\s\S]*)$/);
         if (!match) break;
         const completeSentence = match[1].trim();
+        // Wait for the closing quote so quoted English examples remain intact for the EN voice
+        if (hasUnclosedQuotes(completeSentence) && textBuffer.length < 220) {
+          break;
+        }
         textBuffer = match[2];
         if (completeSentence.length >= 2) {
           enqueueClean(completeSentence);

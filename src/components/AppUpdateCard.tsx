@@ -26,6 +26,17 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.29.1',
+    date: '21.12.2026',
+    build: '4101 (211226-1152)',
+    title: 'Naturalne przełączanie lektora PL → EN dla angielskich przykładów w cudzysłowie i po dwukropku',
+    changes: [
+      'Naprawiono odczytywanie mieszanych komunikatów polsko-angielskich (np. Przykład: „I feel good, but I am very tired.”): polski lektor czyta wprowadzenie po polsku, a angielskie przykłady w cudzysłowie ("...", „...”, “...”, «...», \'...\') oraz po dwukropku są automatycznie przełączane na angielskiego lektora.',
+      'Rozszerzono obsługę dwujęzycznego podziału zarówno dla przycisków odsłuchu (speakText), jak i dla strumieniowanego głosu AI Buddy (createStreamingSpeaker), dodając buforowanie niedomkniętych cudzysłowów, aby angielski cytat był zawsze czytany w całości naturalnym głosem EN.',
+      'Poszerzono listę jednoznacznych polskich słów w detektorze języka (m.in. brzmi, naturalnie, spróbuj, powtórz, pamiętaj, uwaga, dlatego, dokładnie, oczywiście) bez kolizji z językiem angielskim i bez rozbijania angielskich apostrofów (I\'m, don\'t).'
+    ]
+  },
+  {
     version: '3.29.0',
     date: '21.12.2026',
     build: '4100 (211226-1135)',

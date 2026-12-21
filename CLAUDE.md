@@ -1,8 +1,8 @@
 # CLAUDE.md — Instrukcje Systemowe, Architektoniczne i Protokół Odtworzenia Aplikacji 1:1
 
 > **Projekt:** Fluent Buddy – AI English Speaking Coach  
-> **Wersja architektury:** `v3.29.0` (Build `4100` / `211226-1135`, Stan na: `2026-12-21`)  
-> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.29.0'`, `APP_BUILD_NUMBER = 4100`)  
+> **Wersja architektury:** `v3.29.1` (Build `4101` / `211226-1152`, Stan na: `2026-12-21`)  
+> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.29.1'`, `APP_BUILD_NUMBER = 4101`)  
 > **Repozytorium GitHub OTA:** `mateosai777/Fluent-Buddy` (gałąź `main`)  
 > **Punkty przywracania (Automatyczne Backupy Wydań):** `/backups/releases/release_backup_v*_before_v*.tar.gz` oraz `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`  
 > **Przeznaczenie pliku:** Ten plik jest główną instrukcją systemową dla **Claude AI**, **Google AI Studio Build** oraz każdego inżyniera/agenta AI do pełnego odtworzenia aplikacji 1:1 oraz kontynuacji prac po wyczyszczeniu kontekstu rozmowy. Przeczytaj go w całości przed edycją jakiegokolwiek pliku.
@@ -15,7 +15,7 @@ Gdy zaczynasz nową sesję, odtwarzasz aplikację od zera lub przejmujesz projek
 
 1. **Przeczytaj ten plik (`/CLAUDE.md`)** — zawiera nienaruszalne reguły biznesowe i architektoniczne (sekcja 2), drzewo plików (sekcja 3), architekturę stanu i audio samochodowego Audi MIB3 / Android Auto (sekcja 4) oraz instrukcje wdrażania nowych funkcji i wydań OTA/APK (sekcja 5).
 2. **Przeczytaj `/PROJECT_IDENTITY.md`** — zawiera pełną specyfikację techniczną wszystkich endpointów API, dokładny opis każdego pliku i funkcji, schematy `localStorage` / `sessionStorage`, opis 6 Filarów Szybkiego Przyswajania Mowy, specyfikację modułu **Kierowca (`CarDriverView.tsx` + `CarMediaBrowserService.java`)** oraz wzory algorytmów.
-3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **29 etapów** budowy aplikacji (`v1.0` → `v3.29.0`).
+3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **29 etapów** budowy aplikacji (`v1.0` → `v3.29.1`).
 4. **Komendy Odtworzenia, Budowania i Weryfikacji Aplikacji:**
    - Instalacja zależności: `npm install`
    - Weryfikacja typów TypeScript: `npm run lint` (`tsc --noEmit`)
@@ -96,14 +96,14 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
 
 ---
 
-## 3. Pełne Drzewo Plików Projektu (`v3.29.0`, Build `4100`)
+## 3. Pełne Drzewo Plików Projektu (`v3.29.1`, Build `4101`)
 
 ```text
 /
 ├── CLAUDE.md                                  # [AI CONTEXT] Główna instrukcja systemowa i protokół odtworzenia aplikacji 1:1
 ├── PROJECT_IDENTITY.md                        # [SPECIFICATION] Pełna dokumentacja techniczna, API, Android Auto, algorytmy i mapa funkcji
 ├── README.md                                  # [DOCS] Przewodnik użytkownika, konfiguracja ustawień i promptów
-├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 29 etapów budowy (v1.0 -> v3.29.0)
+├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 29 etapów budowy (v1.0 -> v3.29.1)
 ├── INSTALACJA_ANDROID_S22.md                  # [DOCS] Skrócona instrukcja instalacji APK i aktywacji w Android Auto
 ├── install.md                                 # [DOCS] Instrukcja instalacji PWA i Android APK
 ├── scripts/

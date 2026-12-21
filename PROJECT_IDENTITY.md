@@ -2,7 +2,7 @@
 
 > **Nazwa aplikacji:** Fluent Buddy – AI English Speaking Coach  
 > **Identyfikator Apletu (Applet ID):** `a29ff582-22cd-4735-bce4-1c4fa047887d`  
-> **Wersja specyfikacji:** `v3.29.0` (Build `4100`, `APP_BUILD_LABEL = '211226-1135'`)  
+> **Wersja specyfikacji:** `v3.29.1` (Build `4101`, `APP_BUILD_LABEL = '211226-1152'`)  
 > **Ostatnia aktualizacja:** `2026-12-21`  
 > **Zasada nadrzędna wydań:** Każda zmiana w aplikacji **musi zwiększać numer wersji** (`/src/version.ts` + `RELEASE_HISTORY` + manifesty) oraz **wysyłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`)**.  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))  
