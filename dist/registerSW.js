@@ -1,0 +1,1 @@
+if('serviceWorker' in navigator){if(window.location.hostname==='fluentbuddy.local'){navigator.serviceWorker.getRegistrations().then(rs=>rs.forEach(r=>r.unregister()));if('caches' in window){caches.keys().then(ks=>ks.forEach(k=>caches.delete(k)));}}else{window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js',{scope:'/'})})}}
