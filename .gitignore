@@ -6,5 +6,6 @@ coverage/
 .env*
 !.env.example
 .github-sync-config.json
+.ota-admin-auth.json
 backups/releases/*.tar.gz
 

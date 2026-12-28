@@ -62,11 +62,11 @@ export function getOtaAuthStatus(rootDir: string): {
   configured: boolean;
   source: 'env' | 'file' | 'unset';
 } {
-  if ((process.env.OTA_ADMIN_PASSCODE || '').trim().length > 0) {
-    return { configured: true, source: 'env' };
-  }
   if (readStoredAuth(rootDir)) {
     return { configured: true, source: 'file' };
+  }
+  if ((process.env.OTA_ADMIN_PASSCODE || '').trim().length > 0) {
+    return { configured: true, source: 'env' };
   }
   return { configured: false, source: 'unset' };
 }
@@ -114,6 +114,15 @@ export function verifyOtaPasscode(rootDir: string, rawPasscode: string): {
     return { ok: false, error: 'Podaj hasło administratora.' };
   }
 
+  const stored = readStoredAuth(rootDir);
+  if (stored) {
+    const candidate = hashPasscode(passcode, stored.saltHex);
+    if (!safeEqualHex(candidate.hashHex, stored.hashHex)) {
+      return { ok: false, error: 'Nieprawidłowe hasło administratora.' };
+    }
+    return { ok: true, token: issueSessionToken() };
+  }
+
   const envPass = (process.env.OTA_ADMIN_PASSCODE || '').trim();
   if (envPass.length > 0) {
     if (!safeEqualText(passcode, envPass)) {
@@ -122,15 +131,7 @@ export function verifyOtaPasscode(rootDir: string, rawPasscode: string): {
     return { ok: true, token: issueSessionToken() };
   }
 
-  const stored = readStoredAuth(rootDir);
-  if (!stored) {
-    return { ok: false, error: 'Hasło administratora nie zostało jeszcze skonfigurowane.' };
-  }
-  const candidate = hashPasscode(passcode, stored.saltHex);
-  if (!safeEqualHex(candidate.hashHex, stored.hashHex)) {
-    return { ok: false, error: 'Nieprawidłowe hasło administratora.' };
-  }
-  return { ok: true, token: issueSessionToken() };
+  return { ok: false, error: 'Hasło administratora nie zostało jeszcze skonfigurowane.' };
 }
 
 function issueSessionToken(): string {
