@@ -2,7 +2,6 @@ import {
   UserPreferences,
   PhraseItem,
   ScenarioItem,
-  CustomTopicItem,
   DailyStats,
   ConversationSession,
   ExaminerLevel,
@@ -581,17 +580,6 @@ export const INITIAL_SCENARIOS: ScenarioItem[] = [
   { id: 'b2_s8', title: 'Conducting a Performance Review', category: 'Business', level: 'B2', description: 'Give constructive feedback to a team member on quarterly results.', goal: 'Deliver balanced professional feedback.', keyPhrases: ["You've shown great progress in...", "An area for improvement is...", "Let's set goals for next quarter."] },
   { id: 'b2_s9', title: 'Brainstorming Software Features', category: 'Business', level: 'B2', description: 'Propose creative product improvements during a strategy workshop.', goal: 'Present persuasive arguments in a group.', keyPhrases: ["What if we introduced a feature that...", "Let's think outside the box.", "That's a fascinating perspective."] },
   { id: 'b2_s10', title: 'Telling a Funny Travel Mishap Story', category: 'Social English', level: 'B2', description: 'Recount an unexpected adventure or mishap during a recent trip.', goal: 'Engage listeners with natural storytelling pacing.', keyPhrases: ["You won't believe what happened to me...", "To make matters worse...", "We couldn't stop laughing."] }
-];
-
-export const INITIAL_CUSTOM_TOPICS: CustomTopicItem[] = [
-  {
-    id: 'ct1',
-    topic: 'Artificial Intelligence & Future of Work',
-    description: 'Discussing how AI tools transform daily productivity and careers.',
-    phrases: ["AI is streamlining routine tasks.", "We need to adapt to new technologies.", "It opens up exciting possibilities."],
-    questions: ["How has AI changed your daily work?", "Are you optimistic about AI? Why?"],
-    createdAt: '2026-11-20'
-  }
 ];
 
 export function loadStorage<T>(key: string, defaultValue: T): T {

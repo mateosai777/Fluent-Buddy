@@ -28,6 +28,27 @@ export const BUNDLED_APP_BUILD_LABEL = APP_BUILD_LABEL;
 
 const RELEASE_HISTORY = [
   {
+    version: '3.31.2',
+    date: '28.12.2026',
+    build: '4302 (281226-0039)',
+    title: 'Poprawka układu „Moje Zwroty” na pełnym ekranie (Desktop / Tablet)',
+    changes: [
+      'Naprawiono ściskanie nagłówka i opisu w src/views/PhrasebookView.tsx przez 6 przycisków akcji z shrink-0 — nagłówek z poziomem, progami rygoru i opisem zajmuje teraz pełną szerokość u góry, a pasek przycisków układa się równo pod spodem.',
+      'Wyrównano pasek postępu („Poznane słowa”, „Poznane zwroty” i „Porcja na dziś”) oraz wiersz filtrów statusu/zakresu poziomu, aby nie łamały się na dwie linie na desktopie (lg:flex-row + whitespace-nowrap), a także usunięto zdublowane ikony emoji w przyciskach „Audio Coach” i „Misja 3 Zwrotów”.'
+    ]
+  },
+  {
+    version: '3.31.1',
+    date: '28.12.2026',
+    build: '4301 (281226-0034)',
+    title: 'Usunięcie zakładki „Tematy AI” oraz priorytet lokalnego uwierzytelniania OTA',
+    changes: [
+      'Usunięto zbędną zakładkę „Tematy AI” (src/views/CustomTopicsView.tsx), jej pozycje z dolnego paska nawigacji, konfiguratorów menu, ekranu głównego (szybki dostęp wyrównany do 4 kolumn) oraz nieużywany endpoint POST /api/topics/generate.',
+      'Zaktualizowano konfigurację zakładek dolnego paska (8 dostępnych zakładek), automatycznie czyszcząc zapisany wcześniej identyfikator zakładki w localStorage bez naruszania skórki „custom” motywów kolorystycznych.',
+      'W server/otaAuth.ts nadano priorytet lokalnemu plikowi z zasolonym hashem scrypt (.ota-admin-auth.json, uprawnienia 0600, wykluczonemu z repozytorium w .gitignore) przed zmienną środowiskową OTA_ADMIN_PASSCODE.'
+    ]
+  },
+  {
     version: '3.31.0',
     date: '27.12.2026',
     build: '4300 (271226-2320)',

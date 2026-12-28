@@ -5,6 +5,6 @@
  * backend OTA server, AndroidManifest.xml, twa-manifest.json, MainActivity.java,
  * and public/ota-manifest.json + dist/ota-manifest.json on every build.
  */
-export const APP_VERSION = '3.31.0';
-export const APP_BUILD_NUMBER = 4300;
-export const APP_BUILD_LABEL = '271226-2320';
+export const APP_VERSION = '3.31.2';
+export const APP_BUILD_NUMBER = 4302;
+export const APP_BUILD_LABEL = '281226-0039';

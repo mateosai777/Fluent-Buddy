@@ -91,7 +91,6 @@ export const AppearanceSettingsCard: React.FC<AppearanceSettingsCardProps> = ({
     { id: 'scenarios', labelPl: 'Scenariusze i Egzaminy', labelEn: 'Scenarios & Exams' },
     { id: 'phrasebook', labelPl: 'Moje Zwroty (Fiszki)', labelEn: 'Phrasebook' },
     { id: 'practice', labelPl: 'Trening Dzienny (Skrót w menu)', labelEn: 'Daily Practice (Pin to Nav)' },
-    { id: 'custom', labelPl: 'Własne Tematy AI (Skrót w menu)', labelEn: 'Custom AI Topics (Pin to Nav)' },
     { id: 'analytics', labelPl: 'Raporty i Statystyki', labelEn: 'Reports & Analytics' },
     { id: 'settings', labelPl: 'Ustawienia', labelEn: 'Settings' }
   ];

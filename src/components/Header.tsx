@@ -18,7 +18,6 @@ const TITLE_KEYS: Record<string, TranslationKey> = {
   practice: 'header.title.practice',
   scenarios: 'header.title.scenarios',
   phrasebook: 'header.title.phrasebook',
-  custom: 'header.title.custom',
   analytics: 'header.title.analytics',
   settings: 'header.title.settings',
 };

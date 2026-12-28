@@ -836,7 +836,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {!collapsedSections.navbar && (() => {
           const currentAppearance = preferences.appearance || {};
           const resolvedTabs = Array.isArray(currentAppearance.visibleNavTabs) && currentAppearance.visibleNavTabs.length > 0
-            ? currentAppearance.visibleNavTabs
+            ? currentAppearance.visibleNavTabs.filter(t => (t as string) !== 'custom')
             : (['dashboard', 'buddy', 'car', 'scenarios', 'phrasebook', 'analytics', 'settings'] as const);
 
           const updateAppearancePatch = (patch: Record<string, any>) => {
@@ -865,7 +865,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 'scenarios',
                 'phrasebook',
                 'practice',
-                'custom',
                 'analytics',
                 'settings'
               ];
@@ -884,7 +883,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             { id: 'scenarios', emoji: '🧭', labelPl: 'Scenariusze', labelEn: 'Scenarios' },
             { id: 'phrasebook', emoji: '🔖', labelPl: 'Zwroty (Fiszki)', labelEn: 'Phrasebook' },
             { id: 'practice', emoji: '🎯', labelPl: 'Trening Dzienny', labelEn: 'Daily Practice' },
-            { id: 'custom', emoji: '✨', labelPl: 'Tematy AI', labelEn: 'AI Topics' },
             { id: 'analytics', emoji: '📊', labelPl: 'Raporty i Postępy', labelEn: 'Reports & Analytics' },
             { id: 'settings', emoji: '⚙️', labelPl: 'Ustawienia', labelEn: 'Settings' }
           ];
@@ -902,8 +900,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       {lang === 'en'
-                        ? `Currently showing ${resolvedTabs.length} of 9 tabs on the bottom bar. Click any tile to show or hide it.`
-                        : `Aktualnie na dolnym pasku wyświetla się ${resolvedTabs.length} z 9 zakładek. Kliknij wybrany kafelek, aby włączyć lub ukryć go na pasku.`}
+                        ? `Currently showing ${resolvedTabs.length} of ${allBarItems.length} tabs on the bottom bar. Click any tile to show or hide it.`
+                        : `Aktualnie na dolnym pasku wyświetla się ${resolvedTabs.length} z ${allBarItems.length} zakładek. Kliknij wybrany kafelek, aby włączyć lub ukryć go na pasku.`}
                     </div>
                   </div>
 
@@ -920,7 +918,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                             'scenarios',
                             'phrasebook',
                             'practice',
-                            'custom',
                             'analytics',
                             'settings'
                           ]
@@ -928,12 +925,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       }
                       className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 text-[11px] font-bold hover:bg-teal-100 cursor-pointer"
                     >
-                      {lang === 'en' ? 'Show All (9)' : 'Wszystkie (9)'}
+                      {lang === 'en' ? `Show All (${allBarItems.length})` : `Wszystkie (${allBarItems.length})`}
                     </button>
                   </div>
                 </div>
 
-                {/* Grid of all 9 Bar Items */}
+                {/* Grid of all 8 Bar Items */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
                   {allBarItems.map(item => {
                     const isVisible = resolvedTabs.includes(item.id as any);

@@ -1,8 +1,8 @@
 # CLAUDE.md — Instrukcje Systemowe, Architektoniczne i Protokół Odtworzenia Aplikacji 1:1
 
 > **Projekt:** Fluent Buddy – AI English Speaking Coach  
-> **Wersja architektury:** `v3.31.0` (Build `4300` / `271226-2320`, Stan na: `2026-12-27`)  
-> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.31.0'`, `APP_BUILD_NUMBER = 4300`)  
+> **Wersja architektury:** `v3.31.2` (Build `4302` / `281226-0039`, Stan na: `2026-12-28`)  
+> **Jedno źródło prawdy o wersji:** `/src/version.ts` (`APP_VERSION = '3.31.2'`, `APP_BUILD_NUMBER = 4302`)  
 > **Repozytorium GitHub OTA:** `mateosai777/Fluent-Buddy` (gałąź `main`)  
 > **Punkty przywracania (Automatyczne Backupy Wydań):** `/backups/releases/release_backup_v*_before_v*.tar.gz` oraz `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`  
 > **Przeznaczenie pliku:** Ten plik jest główną instrukcją systemową dla **Claude AI**, **Google AI Studio Build** oraz każdego inżyniera/agenta AI do pełnego odtworzenia aplikacji 1:1 oraz kontynuacji prac po wyczyszczeniu kontekstu rozmowy. Przeczytaj go w całości przed edycją jakiegokolwiek pliku.
@@ -15,7 +15,7 @@ Gdy zaczynasz nową sesję, odtwarzasz aplikację od zera lub przejmujesz projek
 
 1. **Przeczytaj ten plik (`/CLAUDE.md`)** — zawiera nienaruszalne reguły biznesowe i architektoniczne (sekcja 2), drzewo plików (sekcja 3), architekturę stanu i audio samochodowego Audi MIB3 / Android Auto (sekcja 4) oraz instrukcje wdrażania nowych funkcji i wydań OTA/APK (sekcja 5).
 2. **Przeczytaj `/PROJECT_IDENTITY.md`** — zawiera pełną specyfikację techniczną wszystkich endpointów API, dokładny opis każdego pliku i funkcji, schematy `localStorage` / `sessionStorage`, opis 6 Filarów Szybkiego Przyswajania Mowy, specyfikację modułu **Kierowca (`CarDriverView.tsx` + `CarMediaBrowserService.java`)** oraz wzory algorytmów.
-3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **31 etapów** budowy aplikacji (`v1.0` → `v3.31.0`).
+3. **Przeczytaj `/TODO.md`** — zawiera kompletną chronologiczną historię wszystkich **32 etapów** budowy aplikacji (`v1.0` → `v3.31.2`).
 4. **Komendy Odtworzenia, Budowania i Weryfikacji Aplikacji:**
    - Instalacja zależności: `npm install`
    - Weryfikacja typów TypeScript: `npm run lint` (`tsc --noEmit`)
@@ -70,7 +70,7 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
    - `CarDriverView.tsx` zatrzaskuje zaliczenie **wyłącznie na końcowym wyniku STT (`isFinal`)**, niezawodnie wznawia mikrofon po pauzie i obsługuje komendy kierownicy / ekranu centralnego (`repeat`, `next`, `mark_hard`).
    - `CarMediaBrowserService.java` udostępnia 3 przyciski akcji `addCustomAction` (`Powtórz`, `Następny`, `Trudne`), a `AndroidManifest.xml` deklaruje `FOREGROUND_SERVICE_MICROPHONE` (`mediaPlayback|microphone`, bezpieczny fallback na API < 34 lub przy `SecurityException`). **Wymaga ponownej instalacji APK na Samsung Galaxy S22.**
 5. **Bezpieczeństwo aktualizacji OTA/GitHub (`server/otaAuth.ts`):**
-   - Wszystkie operacje modyfikujące i pobieranie kopii (`/api/app-update/run`, `/push-github`, `/backup-before-push`, `/backup-download`) wymagają tokenu Bearer z hasła administratora (przechowywanego w pamięci React, nigdy w `localStorage`). Konfiguracja przez `OTA_ADMIN_PASSCODE` lub jednorazowe ustawienie w panelu (`.ota-admin-auth.json`, hash `scrypt`).
+   - Wszystkie operacje modyfikujące i pobieranie kopii (`/api/app-update/run`, `/push-github`, `/backup-before-push`, `/backup-download`) wymagają tokenu Bearer z hasła administratora (przechowywanego w pamięci React, nigdy w `localStorage`). Priorytet ma lokalny plik `.ota-admin-auth.json` (zasolony hash `scrypt`, uprawnienia `0600`, w `.gitignore`), a w przypadku jego braku zmienna `OTA_ADMIN_PASSCODE`.
    - Ograniczono CORS do zaufanych originów (`isAllowedOtaOrigin`), zablokowano wyjście poza katalog `dist`/`backups` (`resolveConfinedPath`) oraz ograniczono `repoUrl` wyłącznie do HTTPS `github.com/<owner>/<repo>` (`assertSafeGitHubRepoUrl`).
 
 ### D. Środowisko Wykonawcze (Runtime & Security Constraints)
@@ -113,14 +113,14 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
 
 ---
 
-## 3. Pełne Drzewo Plików Projektu (`v3.31.0`, Build `4300`)
+## 3. Pełne Drzewo Plików Projektu (`v3.31.2`, Build `4302`)
 
 ```text
 /
 ├── CLAUDE.md                                  # [AI CONTEXT] Główna instrukcja systemowa i protokół odtworzenia aplikacji 1:1
 ├── PROJECT_IDENTITY.md                        # [SPECIFICATION] Pełna dokumentacja techniczna, API, Android Auto, algorytmy i mapa funkcji
 ├── README.md                                  # [DOCS] Przewodnik użytkownika, konfiguracja ustawień i promptów
-├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 31 etapów budowy (v1.0 -> v3.31.0)
+├── TODO.md                                    # [CHANGELOG] Chronologiczna historia 32 etapów budowy (v1.0 -> v3.31.2)
 ├── INSTALACJA_ANDROID_S22.md                  # [DOCS] Skrócona instrukcja instalacji APK i aktywacji w Android Auto
 ├── install.md                                 # [DOCS] Instrukcja instalacji PWA i Android APK
 ├── scripts/
@@ -193,7 +193,6 @@ Podczas jakiejkolwiek modyfikacji kodu **NIGDY nie cofaj i nie zmieniaj** poniż
         ├── DailyPracticeView.tsx              # 5-krokowy trening dzienny
         ├── PhrasebookView.tsx                 # Moje Zwroty (1 295 zwrotów A1–C2 + zawsze widoczna zakładka A0 słowa (N) i import CSV, SRS, Shadowing WPM, licznik „Osłuchano w Radiu: X×”)
         ├── ScenariosView.tsx                  # Symulator Egzaminu Ustnego na Czas + 40 scenariuszy
-        ├── CustomTopicsView.tsx               # Generator własnych tematów AI
         ├── AnalyticsView.tsx                  # Historia raportów sesji i wykresy trendów SVG
         └── SettingsView.tsx                   # Pełny ekran ustawień (1. Podstawowe / 2. Zaawansowane)
 ```

@@ -7,7 +7,6 @@ import {
   Bookmark,
   BarChart2,
   Target,
-  Sparkles,
   Settings as SettingsIcon
 } from 'lucide-react';
 import { useLanguage } from '../i18n/LanguageContext';
@@ -61,7 +60,6 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     { id: 'scenarios', labelKey: 'nav.scenarios', fallbackPl: 'Scenariusze', fallbackEn: 'Scenarios', icon: Compass },
     { id: 'phrasebook', labelKey: 'nav.phrasebook', fallbackPl: 'Zwroty', fallbackEn: 'Phrases', icon: Bookmark },
     { id: 'practice', fallbackPl: 'Trening', fallbackEn: 'Practice', icon: Target },
-    { id: 'custom', fallbackPl: 'Tematy AI', fallbackEn: 'AI Topics', icon: Sparkles },
     { id: 'analytics', labelKey: 'nav.reports', fallbackPl: 'Raporty', fallbackEn: 'Reports', icon: BarChart2 },
     { id: 'settings', labelKey: 'nav.settings', fallbackPl: 'Ustawienia', fallbackEn: 'Settings', icon: SettingsIcon }
   ];

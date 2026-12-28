@@ -1298,13 +1298,13 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 pb-24 space-y-5">
       {/* Header & Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
+      <div className="flex flex-col gap-3.5">
+        <div className="space-y-1.5 min-w-0">
           <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
             {t('phrasebook.title')}
           </h2>
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-            <span className="font-semibold text-indigo-600 dark:text-indigo-400">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+            <span className="font-semibold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
               {showOnlyA0
                 ? lang === 'en'
                   ? 'A0 · Single words'
@@ -1314,43 +1314,45 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
                 : t('phrasebook.scope.level', { level: effectiveLevel })}
             </span>
             <span aria-hidden="true">·</span>
-            <span>{t('phrasebook.masteredSummary', { done: masteredCount, total: scopedPhrases.length })}</span>
+            <span className="whitespace-nowrap">
+              {t('phrasebook.masteredSummary', { done: masteredCount, total: scopedPhrases.length })}
+            </span>
             <span aria-hidden="true">·</span>
             <button
               type="button"
               onClick={() => setShowStrictnessModal(true)}
-              className="inline-flex flex-wrap items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer underline-offset-2 hover:underline"
+              className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors cursor-pointer underline-offset-2 hover:underline whitespace-nowrap"
               title={
                 lang === 'en'
                   ? 'Click to switch strictness mode or customize Red / Yellow / Green % thresholds'
                   : 'Kliknij, aby zmienić tryb rygoru lub ustawić widełki % (czerwony / żółty / zielony)'
               }
             >
-              <ShieldCheck className="w-3.5 h-3.5 text-indigo-500" />
+              <ShieldCheck className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
               <span className="font-semibold">{strictnessLabel}</span>
               <span className="inline-flex items-center gap-1.5 text-[11px] tabular-nums">
-                <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
+                <span className="inline-flex items-center gap-0.5 text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-rose-500 shrink-0" />
                   &lt;{activeThreshold.yellowMin}%
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
                   {activeThreshold.yellowMin}–{activeThreshold.greenMin - 1}%
                 </span>
-                <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
-                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                   ≥{activeThreshold.greenMin}%
                 </span>
               </span>
-              <SlidersHorizontal className="w-3 h-3 text-indigo-500" />
+              <SlidersHorizontal className="w-3 h-3 text-indigo-500 shrink-0" />
             </button>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400 max-w-3xl">
             {t('phrasebook.subtitle')}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-center">
+        <div className="flex flex-wrap items-center gap-2">
           {appearance.enablePillar1AudioCoach && (
             <button
               type="button"
@@ -1362,8 +1364,8 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
                   : 'Filar 1: Słuchawki w Kieszeni (Audio Coach — Styl Pimsleur bez patrzenia w ekran)'
               }
             >
-              <Headphones className="w-4 h-4" />
-              <span>{lang === 'en' ? '🎧 Audio Coach' : '🎧 Audio Coach'}</span>
+              <Headphones className="w-4 h-4 shrink-0" />
+              <span>Audio Coach</span>
             </button>
           )}
           {appearance.enablePillar4PreChatPriming && onStartPreChatPriming && (
@@ -1377,8 +1379,8 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
                   : 'Filar 4: Misja 3 Zwrotów w Czacie z AI Buddy'
               }
             >
-              <Flame className="w-4 h-4" />
-              <span>{lang === 'en' ? '🔥 3-Phrase Chat' : '🔥 Misja 3 Zwrotów'}</span>
+              <Flame className="w-4 h-4 shrink-0" />
+              <span>{lang === 'en' ? '3-Phrase Chat' : 'Misja 3 Zwrotów'}</span>
             </button>
           )}
           {onLaunchFastTalk && (
@@ -1434,9 +1436,9 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
       </div>
 
       {/* Licznik poznanych słów oraz zwrotów + Dzienna porcja 5–10 zwrotów */}
-      <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-white to-teal-50/70 dark:from-indigo-950/35 dark:via-slate-900 dark:to-teal-950/30 border border-indigo-200/70 dark:border-indigo-900/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3 text-xs">
-          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center gap-2 shadow-2xs">
+      <div className="p-4 rounded-2xl bg-gradient-to-r from-indigo-50/80 via-white to-teal-50/70 dark:from-indigo-950/35 dark:via-slate-900 dark:to-teal-950/30 border border-indigo-200/70 dark:border-indigo-900/60 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-indigo-200/80 dark:border-indigo-800/70 flex items-center gap-1.5 shadow-2xs whitespace-nowrap">
             <span className="font-bold text-indigo-700 dark:text-indigo-300">
               {lang === 'en' ? '🔤 Learned Words:' : '🔤 Poznane słowa:'}
             </span>
@@ -1450,7 +1452,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
             )}
           </div>
 
-          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-teal-200/80 dark:border-teal-800/70 flex items-center gap-2 shadow-2xs">
+          <div className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-800 border border-teal-200/80 dark:border-teal-800/70 flex items-center gap-1.5 shadow-2xs whitespace-nowrap">
             <span className="font-bold text-teal-700 dark:text-teal-300">
               {lang === 'en' ? '💬 Learned Phrases:' : '💬 Poznane zwroty:'}
             </span>
@@ -1463,8 +1465,8 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="font-semibold text-slate-600 dark:text-slate-300">
+        <div className="flex flex-wrap lg:flex-nowrap items-center gap-1.5 text-xs shrink-0">
+          <span className="font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
             {lang === 'en' ? 'Daily dose (5–10):' : 'Porcja na dziś (5–10):'}
           </span>
           {([5, 8, 10] as const).map(limit => {
@@ -1474,7 +1476,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
                 key={limit}
                 type="button"
                 onClick={() => onUpdatePreferences?.({ dailyPhrasesLimit: limit })}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer ${
+                className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   isSelected
                     ? 'bg-indigo-600 text-white shadow-xs'
                     : 'bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-indigo-400'
@@ -1488,7 +1490,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
       </div>
 
       {/* SRS Status Filters + Level Scope Toggle */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start">
           {(
             [
@@ -2144,7 +2146,7 @@ export const PhrasebookView: React.FC<PhrasebookViewProps> = ({
                 }}
                 className="text-xs text-slate-500 hover:text-slate-700 cursor-pointer"
               >
-                {t('topics.cancel')}
+                {lang === 'en' ? 'Cancel' : 'Anuluj'}
               </button>
             </div>
 

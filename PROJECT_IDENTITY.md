@@ -2,13 +2,13 @@
 
 > **Nazwa aplikacji:** Fluent Buddy – AI English Speaking Coach  
 > **Identyfikator Apletu (Applet ID):** `a29ff582-22cd-4735-bce4-1c4fa047887d`  
-> **Wersja specyfikacji:** `v3.31.0` (Build `4300`, `APP_BUILD_LABEL = '271226-2320'`)  
-> **Ostatnia aktualizacja:** `2026-12-27`  
+> **Wersja specyfikacji:** `v3.31.2` (Build `4302`, `APP_BUILD_LABEL = '281226-0039'`)  
+> **Ostatnia aktualizacja:** `2026-12-28`  
 > **Zasada nadrzędna wydań:** Każda zmiana w aplikacji **musi zwiększać numer wersji** (`/src/version.ts` + `RELEASE_HISTORY` + manifesty) oraz **wysyłać najnowszą wersję ze zmianami na GitHub (`mateosai777/Fluent-Buddy`, gałąź `main`)**.  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md))  
 > **Powiązane dokumenty identyfikacyjne:**  
 > - [`/CLAUDE.md`](./CLAUDE.md) — Instrukcje systemowe, inwarianty architektoniczne i protokół odtworzenia aplikacji 1:1 dla AI  
-> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–31) + Instrukcja Odtworzenia Krok po Kroku  
+> - [`/TODO.md`](./TODO.md) — Chronologiczny dziennik budowy aplikacji (Etapy 1–32) + Instrukcja Odtworzenia Krok po Kroku  
 > - [`/README.md`](./README.md) — Przewodnik konfiguracji użytkownika, 6 Filarów Szybkiej Nauki, Trybu Samochodowego i personalizacji promptów  
 > - [`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md) — Instrukcja instalacji `FluentBuddy-Android.apk` na Samsung Galaxy S22 oraz aktywacji w Android Auto (Audi A4 B9.5 2023 MIB3)  
 > - [`/install.md`](./install.md) — Instrukcja instalacji PWA (Desktop, Android APK, iOS)
@@ -146,14 +146,13 @@ Poniżej znajduje się pełna struktura katalogów i wszystkich 54 plików skła
         ├── DailyPracticeView.tsx              # Widok 5-krokowego treningu dziennego + Power Drill z osobistych błędów i słów PL→EN
         ├── PhrasebookView.tsx                 # Widok Moje Zwroty (890 zwrotów, SRS, licznik „Osłuchano w Radiu: X×”, tryb „🎧 Shadowing” WPM, test wymowy, CSV)
         ├── ScenariosView.tsx                  # Symulator Egzaminu Ustnego na Czas (IELTS / FCE / Job Interview STAR) + 40 scenariuszy (A1–B2)
-        ├── CustomTopicsView.tsx               # Widok generatora własnych tematów AI (/api/topics/generate z obsługą Groq/Gemini)
         ├── AnalyticsView.tsx                  # Widok historii raportów sesji z wykresem trendów SVG (Wynik / WPM / Błędy)
         └── SettingsView.tsx                   # Widok Ustawień (1. Podstawowe / 2. Zaawansowane, Karta Groq LPU, Klucz Gemini, OTA 1-Klik, PAT [✓] repo, głosy TTS, suwak ciszy)
 ```
 
 ---
 
-## 3. Katalog Kontraktów API Backendu (15 Endpointów REST / SSE)
+## 3. Katalog Kontraktów API Backendu (Endpointy REST / SSE)
 
 Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRateLimiter` (60 żądań / 60 sekund na IP) oraz przyjmują ładunek JSON do `512kb` (dla nagrań audio WAV Base64).
 
@@ -245,10 +244,8 @@ Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRa
 - **Wejście:** `{ "text": "Pełna wypowiedź z czatu...", "apiKey": "...", "aiProvider": "auto", "groqApiKey": "..." }`.
 - **Wyjście:** `{ "translation": "Naturalne polskie tłumaczenie całej wiadomości..." }`.
 
-### 3.8. `POST /api/topics/generate` (Generator AI Własnych Tematów Konwersacji — Hybryda Groq ↔ Gemini)
-- **Plik wykonawczy:** `server.ts`
-- **Wejście:** `{ "topicName": "Negocjacje podwyżki w IT", "level": "B2", "apiKey": "...", "aiProvider": "auto", "groqApiKey": "..." }`.
-- **Wyjście:** `{ "description": "...", "phrases": ["5 zwrotów EN"], "phraseTranslations": ["5 tłumaczeń PL"], "questions": ["3 pytania konwersacyjne EN"] }`.
+### 3.8. *(Usunięty w `v3.31.1`)* `POST /api/topics/generate`
+- Usunięto razem z zakładką „Tematy AI” (`CustomTopicsView.tsx`).
 
 ### 3.9. `POST /api/verify-key` (Walidacja klucza Google Gemini API na żywo w Ustawieniach)
 - **Plik wykonawczy:** `server.ts`
@@ -441,13 +438,13 @@ Wszystkie trasy API znajdują się w `server.ts`, są chronione limiterem `apiRa
 
 ## 7. Plan Aplikacji, Status Modułów (Etapy 1–28) i Instrukcja Odtworzenia 1:1
 
-### 7.1. Status Zrealizowanych Modułów (Etapy 1–31 — 100% UKOŃCZONE w `v3.31.0`, Build `4300`)
-- [x] **Moduł 1:** Responsywny interfejs Mobile-First + Dark Mode + Dwujęzyczność (`PL` / `EN`) + **Studio Wyglądu (`AppearanceSettingsCard.tsx`)** z 7 skórkami, własnymi kolorami RGB/HEX, suwakami czcionek oraz konfiguracją widoczności i kolejności zakładek na dolnym pasku nawigacji (`bottomNavIds`, w tym przełącznik zakładki `🚗 Kierowca` bez zduplikowanego baneru nagłówkowego).
+### 7.1. Status Zrealizowanych Modułów (Etapy 1–32 — 100% UKOŃCZONE w `v3.31.2`, Build `4302`)
+- [x] **Moduł 1:** Responsywny interfejs Mobile-First + Dark Mode + Dwujęzyczność (`PL` / `EN`) + **Studio Wyglądu (`AppearanceSettingsCard.tsx`)** z 7 skórkami, własnymi kolorami RGB/HEX, suwakami czcionek oraz konfiguracją widoczności i kolejności 8 zakładek na dolnym pasku nawigacji (w tym przełącznik zakładki `🚗 Kierowca` bez zduplikowanego baneru nagłówkowego).
 - [x] **Moduł 2:** Czat AI Buddy ze streamingiem SSE, kolejką TTS zdanie po zdaniu (z poprawionym `isPolishSegment()` w `v3.30.3`), czystym nagrywaniem 16 kHz WAV + VAD, suwakiem ciszy `1,0s–6,0s`, przyciskiem **Mikrofon na stałe**, klikalnymi słowami do powtórek, tłumaczem dymków oraz **Dwutorową Poprawą Błędów na Żywo (`POST /api/buddy/realtime-correction`)** z filtrami anty-halucynacyjnymi i uczciwą akceptacją synonimów.
 - [x] **Moduł 3:** Silnik Gentle Word Recovery (słownik 230+ słów + **1 295 zwrotów** + równoległy detektor AI Groq / Gemini) z kartą „Chodziło Ci o...”, mikro-drillem głosowym **„🎙️ Powtórz” (Say It Right)** i automatycznym zapisem do SRS (pojedyncze słowa trafiają automatycznie na poziom **`A0`**).
 - [x] **Moduł 4:** Hybrydowy silnik AI **Groq LPU („Voice Turbo”: `whisper-large-v3-turbo` + `llama-3.3-70b-versatile`, `temp 0.55`) ↔ Google Gemini (`temp 0.60`)** z centralnym rejestrem limitów 429 (`server/buddy/model-quota.ts`), benchmarkiem `Auto Hybrid` (bez małego modelu 8B) i dwukierunkowym failoverem.
 - [x] **Moduł 5:** Rozbudowana baza **1 295 zwrotów** (`A1: 357`, `A2: 339`, `B1: 341`, `B2: 220`, `C1: 33`, `C2: 5` + **194 zweryfikowane korekty CEFR** bez martwych ID i duplikatów; w tym nowe pakiety pewności siebie `phrases*Confidence.ts` `+105` A1–B1) oraz oddzielny poziom **`A0` (pojedyncze słowa)** z zawsze widocznym wyborem w *Moich Zwrotach* (`A0 słowa (N · M dziś)` + import CSV/JSON), *Trybie samochodowym* (`Start Trasy` z trwałym mieszaniem i auto-oznaczaniem „Już umiem” za 1. razem) oraz *Fast-Talk*.
-- [x] **Moduł 6:** **Symulator Egzaminu Ustnego i Rekrutacji na Czas** (IELTS Speaking Part 2 & 3, Cambridge B2 First FCE, Job Interview STAR z żywym zegarem i Cue Card) + 40 Scenariuszy ról + Generator AI Własnych Tematów + Trening Błędów (`mistake_drill`) + **Personal Memory Power Drill** w Treningu Dziennym.
+- [x] **Moduł 6:** **Symulator Egzaminu Ustnego i Rekrutacji na Czas** (IELTS Speaking Part 2 & 3, Cambridge B2 First FCE, Job Interview STAR z żywym zegarem i Cue Card) + 40 Scenariuszy ról + Trening Błędów (`mistake_drill`) + **Personal Memory Power Drill** w Treningu Dziennym *(zakładka „Tematy AI” usunięta w `v3.31.1`)*.
 - [x] **Moduł 7:** Asynchroniczny Language Analyst po sesji, **Arkusz Oceny Egzaminacyjnej (IELTS Band 4.0–9.0 w 4 kryteriach)**, **Radar Bogactwa Słownictwa CEFR (`A1`→`B2+`) z detektorem nadużywanych słów A1**, interaktywny transkrypt z filtrami błędów oraz wykresy trendów SVG.
 - [x] **Moduł 8:** Pełna kopia zapasowa Eksport/Import JSON (`version: 3`), Eksport fiszek do CSV (Anki), wysyłka **1-Klik na GitHub** (`AppUpdateCard.tsx` z mutexem SHA i kontrolą uprawnień tokenu PAT `[✓] repo`) oraz automatyczne archiwa wydań `.tar.gz` w `/backups/releases/`.
 - [x] **Moduł 9 (Etap 19 — 6 Filarów Szybkiego Przyswajania Mowy przy Minimalnym Wysiłku z przełącznikami ON/OFF w Ustawieniach):**

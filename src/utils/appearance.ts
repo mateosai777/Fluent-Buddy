@@ -315,7 +315,6 @@ export function getResolvedAppearance(partial?: Partial<AppearanceConfig>): Appe
     'scenarios',
     'phrasebook',
     'practice',
-    'custom',
     'analytics',
     'settings'
   ];

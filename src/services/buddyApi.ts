@@ -690,46 +690,6 @@ export async function analyzeBuddySessionWithAI(params: {
   }
 }
 
-export interface GeneratedTopicModule {
-  topic: string;
-  description: string;
-  phrases: string[];
-  phraseTranslations: Record<string, string>;
-  questions: string[];
-  level: string;
-  usedModel?: string;
-}
-
-export async function generateCustomTopicWithAI(params: {
-  topic: string;
-  description?: string;
-  cefrLevel: string;
-  apiKey?: string;
-  primaryModel?: string;
-  fallbackModel?: string;
-  aiProvider?: AIProvider;
-  groqApiKey?: string;
-  groqModel?: string;
-}): Promise<GeneratedTopicModule> {
-  const providerCfg = getStoredProviderConfig(params);
-
-  const response = await fetchBackendWithApkFallback("/api/topics/generate", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...params,
-      ...providerCfg
-    })
-  });
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    throw new Error(data.error || `Failed to generate topic (${response.status})`);
-  }
-
-  return data as GeneratedTopicModule;
-}
-
 export interface FastTalkItemInput {
   targetEnglish: string;
   polishTranslation: string;

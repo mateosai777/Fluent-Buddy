@@ -37,7 +37,6 @@ export type TabType =
   | 'scenarios'
   | 'phrasebook'
   | 'practice'
-  | 'custom'
   | 'analytics'
   | 'settings';
 
@@ -256,17 +255,6 @@ export interface ScenarioItem {
   description: string;
   goal: string;
   keyPhrases: string[];
-}
-
-export interface CustomTopicItem {
-  id: string;
-  topic: string;
-  description: string;
-  phrases: string[];
-  phraseTranslations?: Record<string, string>;
-  questions: string[];
-  level?: EnglishLevel;
-  createdAt: string;
 }
 
 export interface DailyStats {

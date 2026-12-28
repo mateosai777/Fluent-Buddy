@@ -10,9 +10,9 @@ Na ekranie rozmowy czat startuje **bez sztucznego powitania** — o aktywnym sty
 
 | Plik | Przeznaczenie |
 | :--- | :--- |
-| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.31.0`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, jednolity silnik oceny `answerScore.ts`, baza **1 295 zwrotów**, filtry anty-halucynacyjne AI, zabezpieczenia OTA, obowiązkowe wersjonowanie i wysyłka na GitHub przy każdej zmianie. |
-| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.31.0`)** — drzewo wszystkich plików, katalog endpointów API (w tym auth OTA), opis wszystkich funkcji (6 Filarów, Tryb Samochodowy z losowym `Start Trasy` i auto-„Już umiem”, Android Auto i benchmark Auto Hybrid), schemat `localStorage` i algorytmy. |
-| **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–31)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
+| **[`/CLAUDE.md`](./CLAUDE.md)** | **Główna instrukcja dla Claude AI / Asystentów AI (`v3.31.2`)** — protokół wznowienia po zaniku historii rozmowy, nienaruszalne reguły projektowe, jednolity silnik oceny `answerScore.ts`, baza **1 295 zwrotów**, filtry anty-halucynacyjne AI, zabezpieczenia OTA, obowiązkowe wersjonowanie i wysyłka na GitHub przy każdej zmianie. |
+| **[`/PROJECT_IDENTITY.md`](./PROJECT_IDENTITY.md)** | **Pełna Specyfikacja Techniczna Aplikacji (`v3.31.2`)** — drzewo wszystkich plików, katalog endpointów API (w tym auth OTA), opis wszystkich funkcji (6 Filarów, Tryb Samochodowy z losowym `Start Trasy` i auto-„Już umiem”, Android Auto i benchmark Auto Hybrid), schemat `localStorage` i algorytmy. |
+| **[`/TODO.md`](./TODO.md)** | **Chronologiczny Dziennik Zmian (Etapy 1–32)** — pełny zapis historii budowy aplikacji krok po kroku z datami i godzinami. |
 | **[`/INSTALACJA_ANDROID_S22.md`](./INSTALACJA_ANDROID_S22.md)** | **Instrukcja Android APK & Android Auto** — instalacja `FluentBuddy-Android.apk` oraz konfiguracja w Audi A4 B9.5 (2023 MIB3). |
 | **[`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)** | **Instrukcja Przywracania Kopii Zapasowej (`.tar.gz`)** — powrót 1 komendą do wersji sprzed wdrożenia Etapu 19 (`/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz`). |
 | **[`/install.md`](./install.md)** | **Instrukcja Instalacji PWA** — instalacja na komputerze, smartfonach Android (w tym generowanie `.apk`) oraz iOS. |

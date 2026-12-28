@@ -4,7 +4,6 @@ import {
   DailyStats,
   PhraseItem,
   ScenarioItem,
-  CustomTopicItem,
   ConversationSession,
   ConversationMessage,
   SessionMistake,
@@ -15,7 +14,6 @@ import {
   INITIAL_STATS,
   INITIAL_PHRASES,
   INITIAL_SCENARIOS,
-  INITIAL_CUSTOM_TOPICS,
   INITIAL_SESSIONS,
   loadStorage,
   saveStorage,
@@ -55,9 +53,6 @@ import { PhrasebookView } from './views/PhrasebookView';
 // Lazy-load secondary views to keep initial mobile bundle lean
 const ScenariosView = lazy(() =>
   import('./views/ScenariosView').then(m => ({ default: m.ScenariosView }))
-);
-const CustomTopicsView = lazy(() =>
-  import('./views/CustomTopicsView').then(m => ({ default: m.CustomTopicsView }))
 );
 const AnalyticsView = lazy(() =>
   import('./views/AnalyticsView').then(m => ({ default: m.AnalyticsView }))
@@ -239,7 +234,6 @@ export default function App() {
     return missingBuiltIns.length > 0 ? [...stored, ...missingBuiltIns] : stored;
   });
   const [scenarios] = useState<ScenarioItem[]>(() => loadStorage('scenarios', INITIAL_SCENARIOS));
-  const [topics, setTopics] = useState<CustomTopicItem[]>(() => loadStorage('topics', INITIAL_CUSTOM_TOPICS));
   const [sessions, setSessions] = useState<ConversationSession[]>(() =>
     loadStorage('sessions', INITIAL_SESSIONS)
   );
@@ -293,10 +287,6 @@ export default function App() {
   useEffect(() => {
     saveStorage('phrases', phrases);
   }, [phrases]);
-
-  useEffect(() => {
-    saveStorage('topics', topics);
-  }, [topics]);
 
   useEffect(() => {
     saveStorage('sessions', sessions);
@@ -717,14 +707,6 @@ export default function App() {
     );
   }, []);
 
-  const handleAddTopic = useCallback((topic: CustomTopicItem) => {
-    setTopics(prev => [topic, ...prev]);
-  }, []);
-
-  const handleDeleteTopic = useCallback((topicId: string) => {
-    setTopics(prev => prev.filter(t => t.id !== topicId));
-  }, []);
-
   const handleDeleteSession = useCallback((sessionId: string) => {
     setSessions(prev => prev.filter(s => s.id !== sessionId));
     setSelectedSessionId(prev => (prev === sessionId ? null : prev));
@@ -739,20 +721,6 @@ export default function App() {
       goal: scenario.goal,
       keyPhrases: scenario.keyPhrases,
       mode: 'scenario',
-      autoStartGreeting: true
-    });
-    setActiveTab('buddy');
-  }, []);
-
-  const handleStartCustomTopicSession = useCallback((topic: CustomTopicItem) => {
-    setChatMessages([]);
-    setActiveScenario({
-      id: topic.id,
-      title: topic.topic,
-      description: topic.description,
-      goal: topic.questions[0] || topic.description,
-      keyPhrases: topic.phrases,
-      mode: 'topic',
       autoStartGreeting: true
     });
     setActiveTab('buddy');
@@ -841,7 +809,6 @@ export default function App() {
       buddyMemory,
       preferences: safePreferences,
       phrases,
-      topics,
       sessions,
       stats
     };
@@ -854,7 +821,7 @@ export default function App() {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-  }, [buddySettings, buddyMemory, preferences, phrases, topics, sessions, stats]);
+  }, [buddySettings, buddyMemory, preferences, phrases, sessions, stats]);
 
   // Validated JSON backup import: allowlists known fields and preserves local apiKey / groqApiKey
   const handleImportBackup = useCallback(
@@ -913,12 +880,6 @@ export default function App() {
               (item: any) => item && typeof item.id === 'string' && typeof item.phrase === 'string'
             );
             if (validPhrases.length > 0) setPhrases(validPhrases);
-          }
-          if (Array.isArray(parsed.topics) && parsed.topics.length > 0) {
-            const validTopics = parsed.topics.filter(
-              (t: any) => t && typeof t.id === 'string' && typeof t.topic === 'string'
-            );
-            if (validTopics.length > 0) setTopics(validTopics);
           }
           if (Array.isArray(parsed.sessions) && parsed.sessions.length > 0) {
             const validSessions = parsed.sessions.filter(
@@ -1160,7 +1121,7 @@ export default function App() {
       window.history.replaceState({}, '', window.location.pathname);
     } else if (
       tabParam &&
-      ['dashboard', 'buddy', 'car', 'practice', 'scenarios', 'phrasebook', 'custom', 'analytics', 'settings'].includes(
+      ['dashboard', 'buddy', 'car', 'practice', 'scenarios', 'phrasebook', 'analytics', 'settings'].includes(
         tabParam
       )
     ) {
@@ -1305,18 +1266,6 @@ export default function App() {
                 setActiveTab('practice');
               }}
             />
-          )}
-
-          {activeTab === 'custom' && (
-            <Suspense fallback={lazyFallback}>
-              <CustomTopicsView
-                topics={topics}
-                preferences={preferences}
-                onAddTopic={handleAddTopic}
-                onDeleteTopic={handleDeleteTopic}
-                onStartTopicSession={handleStartCustomTopicSession}
-              />
-            </Suspense>
           )}
 
           {activeTab === 'analytics' && (

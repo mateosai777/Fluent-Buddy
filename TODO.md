@@ -1,6 +1,6 @@
 # TODO.md – Pełny Kontekst, Historia Zmian, Architektura i Instrukcja Odtworzenia Fluent Buddy
 
-> **Ostatnia aktualizacja:** `2026-12-27` (**`v3.31.0`**, Build **`4300`**, `APP_BUILD_LABEL = '271226-2320'`)  
+> **Ostatnia aktualizacja:** `2026-12-28` (**`v3.31.2`**, Build **`4302`**, `APP_BUILD_LABEL = '281226-0039'`)  
 > **Punkty przywracania (Archiwa wydań `.tar.gz`):** `/backups/releases/fluent_buddy_v<VERSION>_build<NUMBER>_<TIMESTAMP>.tar.gz` (tworzone automatycznie przy każdym `bash android-apk/build-apk.sh`) oraz archiwum bazowe `/backups/fluent_buddy_backup_2026-12-02_01-38.tar.gz` ([`/BACKUP_2026-12-02_01-38.md`](./BACKUP_2026-12-02_01-38.md)).
 
 Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów budowy aplikacji **Fluent Buddy – AI English Speaking Coach** (Etapy 1–29), listę wdrożonych zmian architektonicznych, kompletną mapę plików oraz instrukcję 1:1 odtworzenia całego systemu od zera.
@@ -515,16 +515,26 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
 - [x] **4. Zaktualizowane testy regresyjne i dokumentacja (`scripts/verify-ai-guards.ts`, `CLAUDE.md`, `PROJECT_IDENTITY.md`, `README.md`, `TODO.md`, `INSTALACJA_ANDROID_S22.md`)**:
   - Dodano automatyczny test bazy `1 295` zwrotów, duplikatów, braku pojedynczych słów w `A1–C2` i poprawności wszystkich `194` korekt CEFR. Zaktualizowano wszystkie instrukcje i strukturę plików.
 
+### Etap 32: Usunięcie zakładki „Tematy AI” oraz priorytet lokalnego uwierzytelniania OTA (`v3.31.1`, Build `4301`, `2026-12-28`)
+- [x] **1. Usunięcie modułu „Tematy AI” (`CustomTopicsView.tsx`, `server.ts`, `src/services/buddyApi.ts`, `src/App.tsx`, `src/views/DashboardView.tsx`, `src/components/BottomNav.tsx`, `src/components/Header.tsx`, `src/components/AppearanceSettingsCard.tsx`, `src/views/SettingsView.tsx`, `src/utils/appearance.ts`, `src/utils/storage.ts`, `src/types.ts`, `src/i18n/translations.ts`, `src/views/PhrasebookView.tsx`)**:
+  - Usunięto plik `src/views/CustomTopicsView.tsx`, nieużywany endpoint `POST /api/topics/generate` oraz powiązane stany/klucze tłumaczeń.
+  - Siatkę szybkiego dostępu na Dashboardzie wyrównano do 4 kolumn, a konfigurator dolnego paska zaktualizowano do **8 zakładek** z automatycznym filtrowaniem starego ID `'custom'` (bez naruszania skórki `'custom'` motywów kolorystycznych).
+- [x] **2. Priorytet lokalnego pliku auth OTA (`server/otaAuth.ts`, `.gitignore`)**:
+  - Dodano `.ota-admin-auth.json` do `.gitignore` i nadano mu pierwszeństwo (zasolony hash `scrypt`, `0600`) przed zmienną środowiskową `OTA_ADMIN_PASSCODE`.
+
+- [x] **3. Poprawka układu „Moje Zwroty” na pełnym ekranie (`v3.31.2`, Build `4302`, `src/views/PhrasebookView.tsx`)**:
+  - Nagłówek z poziomem, progami rygoru i opisem rozdzielono nad pasek 6 przycisków akcji (brak ściskania w wąską kolumnę na desktopie), wyrównano pasek postępu/porcji dziennej (`lg:flex-row` + `whitespace-nowrap`) i usunięto zdublowane emoji w przyciskach „Audio Coach” oraz „Misja 3 Zwrotów”.
+
 ---
 
-## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.31.0`, Build `4300`)
+## 3. Mapa Plików Projektu i Instrukcja Odtworzenia Aplikacji (`v3.31.2`, Build `4302`)
 
 ```text
 /
-├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.31.0)
-├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.31.0)
+├── CLAUDE.md                              # Główna instrukcja architektoniczna i protokół odtworzenia aplikacji 1:1 (v3.31.2)
+├── PROJECT_IDENTITY.md                    # Pełna specyfikacja techniczna aplikacji, endpointów API, Android Auto i algorytmów (v3.31.2)
 ├── README.md                              # Przewodnik użytkownika, konfiguracja Groq LPU / Gemini, 6 Filarów i Trybu Kierowcy
-├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–31, stan na: 2026-12-27)
+├── TODO.md                                # Ten plik – pełna chronologiczna historia zmian (Etapy 1–32, stan na: 2026-12-28)
 ├── INSTALACJA_ANDROID_S22.md              # Skrócona instrukcja pobrania FluentBuddy-Android.apk i aktywacji w Android Auto
 ├── install.md                             # Instrukcja instalacji PWA i natywnego pakietu Android APK
 ├── BACKUP_2026-12-02_01-38.md             # Instrukcja przywrócenia archiwum tar.gz
@@ -556,7 +566,7 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
 │       ├── buddy.service.ts               # Hybrydowy silnik rozmowy (Groq temp 0.55 <-> Gemini temp 0.60, sanitizeBuddyReplyText)
 │       └── buddy.analyst.ts               # Asynchroniczny analityk rozmowy po sesji z weryfikacją zgodności z transkryptem
 └── src/
-    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.31.0', APP_BUILD_NUMBER = 4300)
+    ├── version.ts                         # JEDNO ŹRÓDŁO PRAWDY O WERSJI (APP_VERSION = '3.31.2', APP_BUILD_NUMBER = 4302)
     ├── App.tsx                            # Główny stan aplikacji, synchronizacja SRS/czatu→SRS/markMastered za 1. razem w aucie, Backup JSON v3
     ├── types.ts                           # Typy ogólne aplikacji (PhraseLevel 'A0' | EnglishLevel, UserPreferences, AppearanceConfig, CarDrivePhraseReportItem)
     ├── data/                              # 16 plików bazy 1 295 zwrotów + 194 korekty CEFR + separacja A0
@@ -592,7 +602,6 @@ Dokument zawiera kompletny zapis krok po kroku wszystkich zrealizowanych etapów
         ├── DailyPracticeView.tsx          # 5-krokowy trening dzienny + Power Drill + Fast-Talk
         ├── PhrasebookView.tsx             # Moje Zwroty (1 295 zwrotów A1–C2 + zawsze widoczna zakładka A0 słowa (N · M dziś) i import CSV, SRS, Shadowing WPM)
         ├── ScenariosView.tsx              # Symulator Egzaminu Ustnego na Czas + 40 Scenariuszy
-        ├── CustomTopicsView.tsx           # Generator własnych tematów AI
         ├── AnalyticsView.tsx              # Raporty sesji i wykresy trendów SVG
         └── SettingsView.tsx               # Zakładka Ustawienia (OTA Update, Pakiet APK, Dolny Pasek, Studio Wyglądu, Groq/Gemini, Głosy)
 ```
