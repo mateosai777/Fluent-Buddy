@@ -1,0 +1,111 @@
+{
+  "version": "3.23.1",
+  "buildNumber": 3810,
+  "buildLabel": "051226-0555",
+  "builtAt": "2026-12-05T13:51:53.445Z",
+  "commitHash": "v3.23.1-051226-0555",
+  "githubRepo": "mateosai777/Fluent-Buddy",
+  "githubBranch": "main",
+  "files": [
+    {
+      "path": "apple-touch-icon.png",
+      "sha256": "462c71ef4c8c707c6fa726c151167cb182670e09ec48a64f9118a795ffc151a7",
+      "size": 1844
+    },
+    {
+      "path": "assets/AnalyticsView-B8zvCKmt.js",
+      "sha256": "db74e8490e7eceee86b33fd5b5c387da4107d59bed7c6dc69fa2d07cde33cf1d",
+      "size": 64335
+    },
+    {
+      "path": "assets/CustomTopicsView-22OvOzh0.js",
+      "sha256": "cc4866d412591f5f7cbb2d4858f8a0b583f01ed9dd9f8ad217b37e5aac62c9ee",
+      "size": 12977
+    },
+    {
+      "path": "assets/ScenariosView-CTepUsLD.js",
+      "sha256": "12cfa04f9d640f5ca9bff583a0a4a2a478645c8983e2a465836c5e9319ad0804",
+      "size": 25262
+    },
+    {
+      "path": "assets/SettingsView-D7JLP9BR.js",
+      "sha256": "02dde118444b121b95a22f9977bcde5c917ea8d4757dc415e2b3d6574d698afc",
+      "size": 231933
+    },
+    {
+      "path": "assets/aiService-CNkRcAvL.js",
+      "sha256": "ac825d4a516170046cd49cb7e1d20c5a629c215841619fab8188da4c048c64d9",
+      "size": 81734
+    },
+    {
+      "path": "assets/index-CFLoUqk7.css",
+      "sha256": "36b71113780917a84d6a6e7a1ee0d0589a6feb8ac5da5b3f033e56e22fe98fbc",
+      "size": 134689
+    },
+    {
+      "path": "assets/index-DGcZvlGB.js",
+      "sha256": "9d88e1cd566fbd551b1d5b21906df2c40431dc02a6f5ea4d8029aff0ed31a2c5",
+      "size": 1166625
+    },
+    {
+      "path": "icon.svg",
+      "sha256": "c632e143c1b4f171bacd185f0728a72705bd8f33f5e3f796d8e9a438e1ac9252",
+      "size": 480
+    },
+    {
+      "path": "index.html",
+      "sha256": "12e351df586d0c6e4a70b5f7e30e2b393de12c077b3ba9d41ec640f7a96ea69b",
+      "size": 1674
+    },
+    {
+      "path": "manifest.webmanifest",
+      "sha256": "fa067052dba331d260c75363e9db8ae239a72b5fa146eaa548b8179936fcc952",
+      "size": 1624
+    },
+    {
+      "path": "pwa-192x192.png",
+      "sha256": "3355b26929fc433b4e32b558f23aa5df7ec8b50b93e04c46560445632eaf1532",
+      "size": 2026
+    },
+    {
+      "path": "pwa-512x512.png",
+      "sha256": "bd4b5bf33fbf636c1863fed057608f89af8bc1ec94ebd9e91d44cb1f4aad4926",
+      "size": 8532
+    },
+    {
+      "path": "pwa-maskable-512x512.png",
+      "sha256": "c3e9986ce78fd08374bb7de48b33a2a8ef4d8e5bcd6b1653cc0427bd09fdfa6c",
+      "size": 8478
+    },
+    {
+      "path": "registerSW.js",
+      "sha256": "28491d2c4a425a4534aa485dacc68fb07fd0373d559f59b5e5dbcd823710759e",
+      "size": 348
+    },
+    {
+      "path": "src/assets/images/avatar_alex_friendly_1795600143981.jpg",
+      "sha256": "df5f9acce5b3e33f5027d9dc4e56679db53ba5926bc22c7721cadd870cd8a7f1",
+      "size": 662254
+    },
+    {
+      "path": "src/assets/images/avatar_sarah_native_1795600143441.jpg",
+      "sha256": "2ffdc7dfbb2c5bb37239fbdc5e699f54f017b0e1901c727baa15426ed4e6bdc3",
+      "size": 697758
+    },
+    {
+      "path": "sw.js",
+      "sha256": "d003cc0bc67491fa5e60e761c4792119488c454327cb57f43e9897ce0b5a78d0",
+      "size": 4033
+    },
+    {
+      "path": "twa-manifest.json",
+      "sha256": "fc050b0b370ff6c4667579b94a4e18e7c21f9f83ec6691340703a65c69b59c6d",
+      "size": 2698
+    },
+    {
+      "path": "workbox-7e5eb42b.js",
+      "sha256": "a70eee40811b30f8eecf7c64fcfb7cd7bba15943c1a63bf0d56036e0db323d04",
+      "size": 129442
+    }
+  ]
+}

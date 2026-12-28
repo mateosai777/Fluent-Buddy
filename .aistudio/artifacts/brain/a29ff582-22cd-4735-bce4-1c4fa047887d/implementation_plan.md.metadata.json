@@ -1,0 +1,6 @@
+{
+  "summary":  "Implementation plan for replacing browser English-only SpeechRecognition in AI Buddy with pure client-side audio recording (16 kHz mono WAV + Web Audio API VAD with pre-speech buffer and 1.0s-6.0s silence timeout) and unbiased server-side Gemini bilingual EN+PL transcription across both Hands-Free and Manual Mic modes.",
+  "updatedAt":  "2026-11-29T12:08:31.721557062Z",
+  "requestFeedback":  true,
+  "userFacing":  true
+}

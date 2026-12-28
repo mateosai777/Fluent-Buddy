@@ -1,0 +1,7 @@
+{
+  "name": "Fluent Buddy",
+  "description": "AI English Speaking Coach designed for natural communication and fluency without mental translation.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
+
