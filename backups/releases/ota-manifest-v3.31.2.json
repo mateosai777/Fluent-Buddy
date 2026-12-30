@@ -1,0 +1,126 @@
+{
+  "version": "3.31.2",
+  "buildNumber": 4302,
+  "buildLabel": "281226-0039",
+  "builtAt": "2026-12-28T08:56:03.390Z",
+  "commitHash": "6c9c91f",
+  "githubRepo": "mateosai777/Fluent-Buddy",
+  "githubBranch": "main",
+  "files": [
+    {
+      "path": "apple-touch-icon.png",
+      "sha256": "462c71ef4c8c707c6fa726c151167cb182670e09ec48a64f9118a795ffc151a7",
+      "size": 1844
+    },
+    {
+      "path": "assets/AnalyticsView-Bd_K0Ko5.js",
+      "sha256": "7ba218f8d6b5b85a94faefcbd9c6af00d1d55f8192dce90b617cd1c297178446",
+      "size": 51764
+    },
+    {
+      "path": "assets/ScenariosView-fRXY1tJo.js",
+      "sha256": "e452ff57383429f13ae5371a8fa81910d42fd1a1134ddba38b10115e8b1b44a9",
+      "size": 20974
+    },
+    {
+      "path": "assets/SettingsView-Br9XcKbx.js",
+      "sha256": "85faddfac97df323c5cba6cb77c657be23b5d9dd84f14d494ad617c4e0b8c18d",
+      "size": 258167
+    },
+    {
+      "path": "assets/index-CG9ZaRYv.css",
+      "sha256": "9a4c5216d3561754a661de6613838b0bfd40bdec72b88d0ff5757c7a001aee0b",
+      "size": 162839
+    },
+    {
+      "path": "assets/index-DtrJ98wl.js",
+      "sha256": "dfb3421a8c1adb7364b2617e987dd60222a860afa2e0b2a6497d365d35277f49",
+      "size": 1283072
+    },
+    {
+      "path": "icon.svg",
+      "sha256": "c632e143c1b4f171bacd185f0728a72705bd8f33f5e3f796d8e9a438e1ac9252",
+      "size": 480
+    },
+    {
+      "path": "index.html",
+      "sha256": "c07eb3e12c85ffd6b484e4dbefa0fb775d52a102705a30fe941b1eae07cd9372",
+      "size": 1594
+    },
+    {
+      "path": "manifest.webmanifest",
+      "sha256": "fa067052dba331d260c75363e9db8ae239a72b5fa146eaa548b8179936fcc952",
+      "size": 1624
+    },
+    {
+      "path": "pwa-192x192.png",
+      "sha256": "3355b26929fc433b4e32b558f23aa5df7ec8b50b93e04c46560445632eaf1532",
+      "size": 2026
+    },
+    {
+      "path": "pwa-512x512.png",
+      "sha256": "bd4b5bf33fbf636c1863fed057608f89af8bc1ec94ebd9e91d44cb1f4aad4926",
+      "size": 8532
+    },
+    {
+      "path": "pwa-maskable-512x512.png",
+      "sha256": "c3e9986ce78fd08374bb7de48b33a2a8ef4d8e5bcd6b1653cc0427bd09fdfa6c",
+      "size": 8478
+    },
+    {
+      "path": "registerSW.js",
+      "sha256": "28491d2c4a425a4534aa485dacc68fb07fd0373d559f59b5e5dbcd823710759e",
+      "size": 348
+    },
+    {
+      "path": "src/assets/images/avatar_alex_friendly_1795600143981.jpg",
+      "sha256": "df5f9acce5b3e33f5027d9dc4e56679db53ba5926bc22c7721cadd870cd8a7f1",
+      "size": 662254
+    },
+    {
+      "path": "src/assets/images/avatar_sarah_native_1795600143441.jpg",
+      "sha256": "2ffdc7dfbb2c5bb37239fbdc5e699f54f017b0e1901c727baa15426ed4e6bdc3",
+      "size": 697758
+    },
+    {
+      "path": "src/assets/images/real_vc_wariant_a_1796821481939.jpg",
+      "sha256": "cfc548571bfd452a7d60c9f1f868d1fdc9b6f02574ae7b6f951a3021d5edae15",
+      "size": 659463
+    },
+    {
+      "path": "src/assets/images/real_vc_wariant_b_1796821487316.jpg",
+      "sha256": "d647206c31370df4b7180312bf5b940bb6640c69bfd317040478e160b15a2342",
+      "size": 666286
+    },
+    {
+      "path": "src/assets/images/real_vc_wariant_b_v2_1796823672843.jpg",
+      "sha256": "610d750e5b49695d4e63c7a610bef4a13a8c41700618fdc800416ae07f18b096",
+      "size": 685154
+    },
+    {
+      "path": "src/assets/images/wariant_a_cockpit_1796820935191.jpg",
+      "sha256": "30d4cafd5be41642db5ce8155aef4620229d34ab8ddd0bfbd360d96279884a3c",
+      "size": 650909
+    },
+    {
+      "path": "src/assets/images/wariant_b_cockpit_1796820935647.jpg",
+      "sha256": "9135ad29de6b9048e4f31fd246097ee7bbfd651d4a51dac13302b68d96102f8a",
+      "size": 658710
+    },
+    {
+      "path": "sw.js",
+      "sha256": "d4ee2f439924c2684a478dd7483d892c73b498e19fe74a62756f4ee126685903",
+      "size": 1675
+    },
+    {
+      "path": "twa-manifest.json",
+      "sha256": "e43448cc6377f6f96ba90294c4c7c31111c8b333ea1d385985e034d72832de71",
+      "size": 2698
+    },
+    {
+      "path": "workbox-9c191d2f.js",
+      "sha256": "04b086f1b2f4215ee4b659a7bc9c76162894abdb43fa876247bc7c0bd6fd1c37",
+      "size": 15112
+    }
+  ]
+}
